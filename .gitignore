@@ -1,0 +1,23 @@
+# Configuración y dependencias locales de MCUXpresso
+/.vscode/
+/__repo__/
+/.west/
+/sdks/
+/mcux_include.json
+/CMakeUserPresets.json
+
+# Salidas de compilación y archivos temporales
+/debug/
+/release/
+/build/
+/out/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+compile_commands.json
+*.elf
+*.bin
+*.hex
+*.map
+*.obj
+*.bak
