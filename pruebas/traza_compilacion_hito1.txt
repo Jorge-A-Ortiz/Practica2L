@@ -1,0 +1,10 @@
+[1/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/keypad.c.obj
+[2/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/clock_config.c.obj
+[3/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/pin_mux.c.obj
+[4/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/frdmmcxa156/board.c.obj
+[5/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/non_blocking_uart_tx.c.obj
+[6/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/led_blinky/hardware_init.c.obj
+[7/10] Building C object CMakeFiles/Practica2L.dir/led_blinky.c.obj
+[8/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/non_blocking_uart_rx.c.obj
+[9/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/peripherals.c.obj
+[10/10] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/lcd.c.obj
