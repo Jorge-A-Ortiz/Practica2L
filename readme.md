@@ -30,8 +30,8 @@ Desconectar la alimentación antes de cambiar el cableado. Compartir GND entre l
 | LCD SDA | P3_28 | J5-6 (SDA) | LPI2C3 | Datos bidireccionales mediante adaptación de nivel |
 | LCD SCL | P3_27 | J5-5 (SCL) | LPI2C3 | Reloj I2C mediante adaptación de nivel |
 | LCD VCC / GND | No aplica | J5-7 (5V0) / J5-8 (GND) | Alimentación | 5 V si el módulo es de 5 V; tierra común |
-| HC-SR04 TRIG | Por asignar | Por asignar | GPIO | Salida |
-| HC-SR04 ECHO | P1_6 | J1-3 | CTIMER1, captura 0 (`CT_INP6` por INPUTMUX) | Entrada con adaptación a 3.3 V |
+| HC-SR04 TRIG | P3_17 | J1-5 | GPIO3 | Salida de disparo, en bajo al arrancar |
+| HC-SR04 ECHO | P1_6 | J1-3 | CTIMER1, capturas 0 y 1 (`CT_INP6` por INPUTMUX) | Entrada con adaptación a 3.3 V |
 | Fases del 28BYJ-48                | Por asignar   | Por asignar           | GPIO, pasos por timer | 4 salidas hacia ULN2003                                  |
 | Cursor del potenciómetro de 10 kΩ | Por asignar   | Por asignar           | ADC                   | Entrada, extremos a 3.3 V y GND                          |
 | Salida analógica y tono           | Por asignar   | Por asignar           | DAC                   | Salida hacia instrumento, zumbador pasivo o amplificador |

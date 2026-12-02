@@ -98,22 +98,31 @@ int main(void)
                 char line2[17];
                 const uint32_t temp_hundredths = (uint32_t)((temperature_c < 0.0f ? -temperature_c : temperature_c) * 100.0f + 0.5f);
                 const char sign = temperature_c < 0.0f ? '-' : '+';
-                if (result == kHcsr04_Echo)
+                const float distance_cm = (result == kHcsr04_Echo)
+                    ? ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f
+                    : 0.0f;
+                if (result == kHcsr04_Echo && distance_cm >= 2.0f && distance_cm <= 400.0f)
                 {
-                    const float distance_cm = ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
                     const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
-                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:%lu.%lu cm\r\n",
+                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:%lu.%lu cm ECHO:%lu us\r\n",
                                    sign, (unsigned long)(temp_hundredths / 100U),
                                    (unsigned long)(temp_hundredths % 100U),
                                    (unsigned long)(distance_tenths / 10U),
-                                   (unsigned long)(distance_tenths % 10U));
+                                   (unsigned long)(distance_tenths % 10U), (unsigned long)echo_us);
                     (void)snprintf(line2, sizeof(line2), "D:%lu.%lu cm",
                                    (unsigned long)(distance_tenths / 10U),
                                    (unsigned long)(distance_tenths % 10U));
                 }
+                else if (result == kHcsr04_Echo)
+                {
+                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm ECHO:%lu us fuera de rango\r\n",
+                                   sign, (unsigned long)(temp_hundredths / 100U),
+                                   (unsigned long)(temp_hundredths % 100U), (unsigned long)echo_us);
+                    (void)snprintf(line2, sizeof(line2), "D:---.-cm");
+                }
                 else
                 {
-                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm\r\n",
+                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm sin eco\r\n",
                                    sign, (unsigned long)(temp_hundredths / 100U),
                                    (unsigned long)(temp_hundredths % 100U));
                     (void)snprintf(line2, sizeof(line2), "D:---.-cm");

@@ -30,7 +30,7 @@ static void FinishMeasurement(measurement_state_t result)
 {
     CTIMER_StopTimer(CTIMER1);
     CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
-    CTIMER_EnableFallingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
+    CTIMER_EnableFallingEdgeCapture(CTIMER1, kCTIMER_Capture_1, false);
     GPIO_PinWrite(GPIO3, 17U, 0U);
     s_state = result;
 }
@@ -47,20 +47,23 @@ static void HandleTimer(uint32_t flags)
     {
         s_state = kWaitingRise;
         CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_RiseEdge, true);
+        CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_1, kCTIMER_Capture_FallEdge, true);
         GPIO_PinWrite(GPIO3, 17U, 0U);
     }
-    else if ((flags & kCTIMER_Capture0Flag) != 0U)
+
+    if ((flags & kCTIMER_Capture0Flag) != 0U && s_state == kWaitingRise)
     {
-        const uint32_t edge_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_0);
-        if (s_state == kWaitingRise)
+        s_rise_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_0);
+        CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
+        s_state = kWaitingFall;
+    }
+
+    if ((flags & kCTIMER_Capture1Flag) != 0U && s_state == kWaitingFall)
+    {
+        const uint32_t fall_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_1);
+        if (fall_us > s_rise_us)
         {
-            s_rise_us = edge_us;
-            s_state = kWaitingFall;
-            CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_FallEdge, true);
-        }
-        else if (s_state == kWaitingFall)
-        {
-            s_echo_us = edge_us - s_rise_us;
+            s_echo_us = fall_us - s_rise_us;
             FinishMeasurement(kEchoReady);
         }
     }
@@ -99,7 +102,8 @@ bool Hcsr04_Start(void)
     }
 
     CTIMER_Reset(CTIMER1);
-    CTIMER_ClearStatusFlags(CTIMER1, kCTIMER_Match0Flag | kCTIMER_Match1Flag | kCTIMER_Capture0Flag);
+    CTIMER_ClearStatusFlags(CTIMER1, kCTIMER_Match0Flag | kCTIMER_Match1Flag |
+                                    kCTIMER_Capture0Flag | kCTIMER_Capture1Flag);
     s_state = kTriggerHigh;
     GPIO_PinWrite(GPIO3, 17U, 1U);
     CTIMER_StartTimer(CTIMER1);
