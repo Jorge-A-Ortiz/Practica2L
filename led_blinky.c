@@ -12,6 +12,7 @@
 #include "fsl_port.h"
 #include "fsl_reset.h"
 #include "keypad.h"
+#include "lcd.h"
 
 /*******************************************************************************
  * Definitions
@@ -79,6 +80,13 @@ int main(void)
     Keypad_Init();
     InitMillisecondTick();
 
+    PRINTF("SonarStep\r\nModo: MANUAL\r\n");
+    const status_t lcd_status = LCD_Init();
+    if (lcd_status != kStatus_Success)
+    {
+        PRINTF("LCD: error de inicializacion (%d)\r\n", (int)lcd_status);
+    }
+
     uint32_t last_scan = s_tick_ms;
     while (1)
     {
@@ -86,6 +94,10 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
+            if (lcd_status == kStatus_Success)
+            {
+                LCD_Poll();
+            }
             const char key = Keypad_Poll(now);
             if (key != '\0')
             {
