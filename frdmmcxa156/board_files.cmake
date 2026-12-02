@@ -30,6 +30,10 @@ mcux_add_source(
             board/non_blocking_uart_rx.h
             board/non_blocking_uart_tx.c
             board/non_blocking_uart_tx.h
+            board/hcsr04.c
+            board/hcsr04.h
+            board/p3t1755.c
+            board/p3t1755.h
 )
 
 mcux_add_include(
@@ -45,3 +49,4 @@ mcux_add_source(
 mcux_add_include(
     INCLUDES led_blinky
 )
+

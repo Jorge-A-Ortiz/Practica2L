@@ -9,6 +9,7 @@
 #include "app.h"
 #include "peripherals.h"
 #include "hcsr04.h"
+#include "p3t1755.h"
 #include <stdio.h>
 #include "keypad.h"
 #include "lcd.h"
@@ -83,17 +84,49 @@ int main(void)
             last_scan = now;
             uint32_t echo_us;
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
-            if (result == kHcsr04_Echo)
+            if (result == kHcsr04_Echo || result == kHcsr04_NoEcho)
             {
-                char message[32];
-                (void)snprintf(message, sizeof(message), "ECHO: %lu us\r\n", (unsigned long)echo_us);
-                (void)non_blocking_printf(message);
-            }
-            else if (result == kHcsr04_NoEcho)
-            {
-                (void)non_blocking_printf("ECHO: sin eco\r\n");
-            }
+                float temperature_c;
+                if (P3T1755_ReadCelsius(&temperature_c) != kStatus_Success)
+                {
+                    temperature_c = 20.0f;
+                    (void)non_blocking_printf("Aviso: fallo I2C P3T1755; usando 20 C\r\n");
+                }
 
+                char message[64];
+                char line1[17];
+                char line2[17];
+                const uint32_t temp_hundredths = (uint32_t)((temperature_c < 0.0f ? -temperature_c : temperature_c) * 100.0f + 0.5f);
+                const char sign = temperature_c < 0.0f ? '-' : '+';
+                if (result == kHcsr04_Echo)
+                {
+                    const float distance_cm = ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
+                    const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
+                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:%lu.%lu cm\r\n",
+                                   sign, (unsigned long)(temp_hundredths / 100U),
+                                   (unsigned long)(temp_hundredths % 100U),
+                                   (unsigned long)(distance_tenths / 10U),
+                                   (unsigned long)(distance_tenths % 10U));
+                    (void)snprintf(line2, sizeof(line2), "D:%lu.%lu cm",
+                                   (unsigned long)(distance_tenths / 10U),
+                                   (unsigned long)(distance_tenths % 10U));
+                }
+                else
+                {
+                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm\r\n",
+                                   sign, (unsigned long)(temp_hundredths / 100U),
+                                   (unsigned long)(temp_hundredths % 100U));
+                    (void)snprintf(line2, sizeof(line2), "D:---.-cm");
+                }
+                (void)snprintf(line1, sizeof(line1), "T:%c%lu.%02lu C", sign,
+                               (unsigned long)(temp_hundredths / 100U),
+                               (unsigned long)(temp_hundredths % 100U));
+                (void)non_blocking_printf(message);
+                if (lcd_status == kStatus_Success)
+                {
+                    (void)LCD_QueueLines(line1, line2);
+                }
+            }
             if (now - last_trigger >= 100U && Hcsr04_Start())
             {
                 last_trigger = now;
@@ -112,5 +145,6 @@ int main(void)
         }
     }
 }
+
 
 

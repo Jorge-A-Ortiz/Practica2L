@@ -26,7 +26,7 @@ extern "C" {
 void BOARD_InitBootPins(void);
 
 #define PCR_IBE_ibe1 0x01u /*!<@brief Input Buffer Enable: Enables */
-#define PCR_PE_pe0 0x00u   /*!<@brief Pull Enable: Disables */
+#define PCR_ODE_ode1 0x01u /*!<@brief Open Drain Enable: Enables */
 #define PCR_PE_pe1 0x01u   /*!<@brief Pull Enable: Enables */
 #define PCR_PS_ps1 0x01u   /*!<@brief Pull Select: Enables internal pullup resistor */
 
@@ -44,20 +44,6 @@ void BOARD_InitBootPins(void);
 #define BOARD_INITPINS_LED_RED_PIN 12U                   /*!<@brief PORT pin number */
 #define BOARD_INITPINS_LED_RED_PIN_MASK (1U << 12U)      /*!<@brief PORT pin mask */
                                                          /* @} */
-
-/* HC-SR04 TRIG on J1-5 (P3_17). */
-#define BOARD_INITPINS_HC_SR04_TRIG_GPIO GPIO3
-#define BOARD_INITPINS_HC_SR04_TRIG_PORT PORT3
-#define BOARD_INITPINS_HC_SR04_TRIG_PIN 17U
-
-/*! @name PORT1_6 (number 99), HC_SR04_ECHO
-  @{ */
-
-/* Symbols to be used with PORT driver */
-#define BOARD_INITPINS_HC_SR04_ECHO_PORT PORT1               /*!<@brief PORT peripheral base pointer */
-#define BOARD_INITPINS_HC_SR04_ECHO_PIN 6U                   /*!<@brief PORT pin number */
-#define BOARD_INITPINS_HC_SR04_ECHO_PIN_MASK (1U << 6U)      /*!<@brief PORT pin mask */
-                                                             /* @} */
 
 /*!
  * @brief Configures pin routing and optionally pin electrical features.

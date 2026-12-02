@@ -3,7 +3,7 @@
 #include "clock_config.h"
 #include "fsl_ctimer.h"
 #include "fsl_gpio.h"
-#include "pin_mux.h"
+#include "fsl_port.h"
 
 enum
 {
@@ -31,7 +31,7 @@ static void FinishMeasurement(measurement_state_t result)
     CTIMER_StopTimer(CTIMER1);
     CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
     CTIMER_EnableFallingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
-    GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 0U);
+    GPIO_PinWrite(GPIO3, 17U, 0U);
     s_state = result;
 }
 
@@ -47,7 +47,7 @@ static void HandleTimer(uint32_t flags)
     {
         s_state = kWaitingRise;
         CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_RiseEdge, true);
-        GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 0U);
+        GPIO_PinWrite(GPIO3, 17U, 0U);
     }
     else if ((flags & kCTIMER_Capture0Flag) != 0U)
     {
@@ -68,6 +68,11 @@ static void HandleTimer(uint32_t flags)
 
 void Hcsr04_Init(void)
 {
+    CLOCK_EnableClock(kCLOCK_GatePORT3);
+    CLOCK_EnableClock(kCLOCK_GateGPIO3);
+    PORT_SetPinMux(PORT3, 17U, kPORT_MuxAlt0);
+    const gpio_pin_config_t trig_config = {.pinDirection = kGPIO_DigitalOutput, .outputLogic = 0U};
+    GPIO_PinInit(GPIO3, 17U, &trig_config);
     static ctimer_callback_t callback[] = {HandleTimer};
     ctimer_config_t config;
     ctimer_match_config_t match = {
@@ -96,7 +101,7 @@ bool Hcsr04_Start(void)
     CTIMER_Reset(CTIMER1);
     CTIMER_ClearStatusFlags(CTIMER1, kCTIMER_Match0Flag | kCTIMER_Match1Flag | kCTIMER_Capture0Flag);
     s_state = kTriggerHigh;
-    GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 1U);
+    GPIO_PinWrite(GPIO3, 17U, 1U);
     CTIMER_StartTimer(CTIMER1);
     return true;
 }
@@ -117,3 +122,5 @@ hcsr04_result_t Hcsr04_TakeResult(uint32_t *echo_us)
     }
     return kHcsr04_Pending;
 }
+
+
