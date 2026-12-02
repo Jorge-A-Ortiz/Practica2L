@@ -92,6 +92,8 @@ void Hcsr04_Init(void)
     CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_0, &match);
     match.matchValue = ECHO_TIMEOUT_US;
     CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_1, &match);
+    NVIC_SetPriority(CTIMER1_IRQn, 2U);
+    EnableIRQ(CTIMER1_IRQn);
 }
 
 bool Hcsr04_Start(void)
@@ -126,5 +128,6 @@ hcsr04_result_t Hcsr04_TakeResult(uint32_t *echo_us)
     }
     return kHcsr04_Pending;
 }
+
 
 

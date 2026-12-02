@@ -10,31 +10,74 @@
 #include "peripherals.h"
 #include "hcsr04.h"
 #include "p3t1755.h"
-#include <stdio.h>
 #include "keypad.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
 #include "non_blocking_uart_tx.h"
 
-/*******************************************************************************
- * Definitions
- ******************************************************************************/
+#include <stddef.h>
+#include <stdint.h>
 
-/*******************************************************************************
- * Prototypes
- ******************************************************************************/
+#define TELEMETRY_PERIOD_MS 100U
+#define DISTANCE_MIN_CM 2.0f
+#define DISTANCE_MAX_CM 400.0f
 
-/*******************************************************************************
- * Variables
- ******************************************************************************/
 static volatile uint32_t s_tick_ms;
 
-/*******************************************************************************
- * Code
- ******************************************************************************/
+static void AppendChar(char *buffer, size_t capacity, size_t *length, char value)
+{
+    if ((*length + 1U) < capacity)
+    {
+        buffer[(*length)++] = value;
+        buffer[*length] = '\0';
+    }
+}
+
+static void AppendText(char *buffer, size_t capacity, size_t *length, const char *text)
+{
+    while (*text != '\0')
+    {
+        AppendChar(buffer, capacity, length, *text++);
+    }
+}
+
+static void AppendUnsigned(char *buffer, size_t capacity, size_t *length, uint32_t value)
+{
+    char digits[10];
+    size_t count = 0U;
+    do
+    {
+        digits[count++] = (char)('0' + (value % 10U));
+        value /= 10U;
+    } while ((value != 0U) && (count < sizeof(digits)));
+
+    while (count > 0U)
+    {
+        AppendChar(buffer, capacity, length, digits[--count]);
+    }
+}
+
+static void AppendTemperature(char *buffer, size_t capacity, size_t *length, float temperature_c)
+{
+    const bool negative = temperature_c < 0.0f;
+    const uint32_t hundredths =
+        (uint32_t)((negative ? -temperature_c : temperature_c) * 100.0f + 0.5f);
+
+    AppendChar(buffer, capacity, length, negative ? '-' : '+');
+    AppendUnsigned(buffer, capacity, length, hundredths / 100U);
+    AppendChar(buffer, capacity, length, '.');
+    if ((hundredths % 100U) < 10U)
+    {
+        AppendChar(buffer, capacity, length, '0');
+    }
+    AppendUnsigned(buffer, capacity, length, hundredths % 100U);
+    /* Extended ASCII 248 is the degree sign in CP437 terminals. */
+    AppendChar(buffer, capacity, length, (char)248);
+    AppendChar(buffer, capacity, length, 'C');
+}
+
 void SysTick_Handler(void)
 {
-    /* Toggle pin connected to LED */
     GPIO_PortToggle(BOARD_LED_GPIO, 1u << BOARD_LED_GPIO_PIN);
 }
 
@@ -46,9 +89,6 @@ void CTIMER0_TimebaseCB(uint32_t flags)
     }
 }
 
-/*!
- * @brief Main function
- */
 int main(void)
 {
     BOARD_InitHardware();
@@ -56,6 +96,7 @@ int main(void)
     {
         while (1) { }
     }
+
     Keypad_Init();
     Hcsr04_Init();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
@@ -70,6 +111,10 @@ int main(void)
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = s_tick_ms;
     uint32_t last_trigger = last_scan;
+    uint32_t last_telemetry = last_scan;
+    uint32_t latest_echo_us = 0U;
+    hcsr04_result_t latest_echo_state = kHcsr04_Pending;
+
     while (1)
     {
         if (non_blocking_gets(received_line))
@@ -84,61 +129,86 @@ int main(void)
             last_scan = now;
             uint32_t echo_us;
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
-            if (result == kHcsr04_Echo || result == kHcsr04_NoEcho)
+            if (result == kHcsr04_Echo)
             {
+                latest_echo_state = result;
+                latest_echo_us = echo_us;
+            }
+            else if (result == kHcsr04_NoEcho)
+            {
+                latest_echo_state = result;
+            }
+
+            if ((now - last_trigger) >= TELEMETRY_PERIOD_MS && Hcsr04_Start())
+            {
+                last_trigger = now;
+            }
+
+            if ((now - last_telemetry) >= TELEMETRY_PERIOD_MS)
+            {
+                last_telemetry = now;
                 float temperature_c;
-                if (P3T1755_ReadCelsius(&temperature_c) != kStatus_Success)
+                const bool i2c_failed = P3T1755_ReadCelsius(&temperature_c) != kStatus_Success;
+                if (i2c_failed)
                 {
                     temperature_c = 20.0f;
-                    (void)non_blocking_printf("Aviso: fallo I2C P3T1755; usando 20 C\r\n");
                 }
 
-                char message[64];
-                char line1[17];
-                char line2[17];
-                const uint32_t temp_hundredths = (uint32_t)((temperature_c < 0.0f ? -temperature_c : temperature_c) * 100.0f + 0.5f);
-                const char sign = temperature_c < 0.0f ? '-' : '+';
-                const float distance_cm = (result == kHcsr04_Echo)
-                    ? ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f
-                    : 0.0f;
-                if (result == kHcsr04_Echo && distance_cm >= 2.0f && distance_cm <= 400.0f)
+                char message[96] = {0};
+                char line1[17] = {0};
+                char line2[17] = {0};
+                size_t length = 0U;
+                size_t lcd_length = 0U;
+
+                if (i2c_failed)
                 {
-                    const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
-                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:%lu.%lu cm ECHO:%lu us\r\n",
-                                   sign, (unsigned long)(temp_hundredths / 100U),
-                                   (unsigned long)(temp_hundredths % 100U),
-                                   (unsigned long)(distance_tenths / 10U),
-                                   (unsigned long)(distance_tenths % 10U), (unsigned long)echo_us);
-                    (void)snprintf(line2, sizeof(line2), "D:%lu.%lu cm",
-                                   (unsigned long)(distance_tenths / 10U),
-                                   (unsigned long)(distance_tenths % 10U));
+                    AppendText(message, sizeof(message), &length, "AVISO:I2C;20C ");
                 }
-                else if (result == kHcsr04_Echo)
+                AppendText(message, sizeof(message), &length, "T:");
+                AppendTemperature(message, sizeof(message), &length, temperature_c);
+                AppendText(line1, sizeof(line1), &lcd_length, "T:");
+                AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c);
+
+                if (latest_echo_state == kHcsr04_Echo)
                 {
-                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm ECHO:%lu us fuera de rango\r\n",
-                                   sign, (unsigned long)(temp_hundredths / 100U),
-                                   (unsigned long)(temp_hundredths % 100U), (unsigned long)echo_us);
-                    (void)snprintf(line2, sizeof(line2), "D:---.-cm");
+                    const float distance_cm =
+                        ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
+                    if ((distance_cm >= DISTANCE_MIN_CM) && (distance_cm <= DISTANCE_MAX_CM))
+                    {
+                        const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
+                        AppendText(message, sizeof(message), &length, " D:");
+                        AppendUnsigned(message, sizeof(message), &length, distance_tenths / 10U);
+                        AppendChar(message, sizeof(message), &length, '.');
+                        AppendUnsigned(message, sizeof(message), &length, distance_tenths % 10U);
+                        AppendText(message, sizeof(message), &length, " cm ECHO:");
+                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
+                        AppendText(message, sizeof(message), &length, " us\r\n");
+
+                        AppendText(line2, sizeof(line2), &lcd_length, "D:");
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths / 10U);
+                        AppendChar(line2, sizeof(line2), &lcd_length, '.');
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths % 10U);
+                        AppendText(line2, sizeof(line2), &lcd_length, "cm");
+                    }
+                    else
+                    {
+                        AppendText(message, sizeof(message), &length, " D:---.-cm ECHO:");
+                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
+                        AppendText(message, sizeof(message), &length, " us fuera de rango\r\n");
+                        AppendText(line2, sizeof(line2), &lcd_length, "D:---.-cm");
+                    }
                 }
                 else
                 {
-                    (void)snprintf(message, sizeof(message), "T:%c%lu.%02lu C D:---.-cm sin eco\r\n",
-                                   sign, (unsigned long)(temp_hundredths / 100U),
-                                   (unsigned long)(temp_hundredths % 100U));
-                    (void)snprintf(line2, sizeof(line2), "D:---.-cm");
+                    AppendText(message, sizeof(message), &length, " D:---.-cm ECHO:--- us sin eco\r\n");
+                    AppendText(line2, sizeof(line2), &lcd_length, "D:---.-cm");
                 }
-                (void)snprintf(line1, sizeof(line1), "T:%c%lu.%02lu C", sign,
-                               (unsigned long)(temp_hundredths / 100U),
-                               (unsigned long)(temp_hundredths % 100U));
+
                 (void)non_blocking_printf(message);
                 if (lcd_status == kStatus_Success)
                 {
                     (void)LCD_QueueLines(line1, line2);
                 }
-            }
-            if (now - last_trigger >= 100U && Hcsr04_Start())
-            {
-                last_trigger = now;
             }
 
             if (lcd_status == kStatus_Success)
@@ -154,6 +224,4 @@ int main(void)
         }
     }
 }
-
-
 
