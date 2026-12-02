@@ -1,0 +1,119 @@
+#include "hcsr04.h"
+
+#include "clock_config.h"
+#include "fsl_ctimer.h"
+#include "fsl_gpio.h"
+#include "pin_mux.h"
+
+enum
+{
+    TRIGGER_US = 12U,
+    ECHO_TIMEOUT_US = 30000U,
+    COUNTER_HZ = 1000000U,
+};
+
+typedef enum
+{
+    kIdle,
+    kTriggerHigh,
+    kWaitingRise,
+    kWaitingFall,
+    kEchoReady,
+    kTimedOut,
+} measurement_state_t;
+
+static volatile measurement_state_t s_state;
+static uint32_t s_rise_us;
+static volatile uint32_t s_echo_us;
+
+static void FinishMeasurement(measurement_state_t result)
+{
+    CTIMER_StopTimer(CTIMER1);
+    CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
+    CTIMER_EnableFallingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
+    GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 0U);
+    s_state = result;
+}
+
+static void HandleTimer(uint32_t flags)
+{
+    if ((flags & kCTIMER_Match1Flag) != 0U)
+    {
+        FinishMeasurement(kTimedOut);
+        return;
+    }
+
+    if ((flags & kCTIMER_Match0Flag) != 0U && s_state == kTriggerHigh)
+    {
+        s_state = kWaitingRise;
+        CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_RiseEdge, true);
+        GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 0U);
+    }
+    else if ((flags & kCTIMER_Capture0Flag) != 0U)
+    {
+        const uint32_t edge_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_0);
+        if (s_state == kWaitingRise)
+        {
+            s_rise_us = edge_us;
+            s_state = kWaitingFall;
+            CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_FallEdge, true);
+        }
+        else if (s_state == kWaitingFall)
+        {
+            s_echo_us = edge_us - s_rise_us;
+            FinishMeasurement(kEchoReady);
+        }
+    }
+}
+
+void Hcsr04_Init(void)
+{
+    static ctimer_callback_t callback[] = {HandleTimer};
+    ctimer_config_t config;
+    ctimer_match_config_t match = {
+        .matchValue = TRIGGER_US,
+        .enableInterrupt = true,
+    };
+
+    CLOCK_AttachClk(kFRO12M_to_CTIMER1);
+    CLOCK_SetClockDiv(kCLOCK_DivCTIMER1, 1U);
+    CTIMER_GetDefaultConfig(&config);
+    config.prescale = BOARD_BOOTCLOCKFRO12M_FRO_12M_CLOCK / COUNTER_HZ - 1U;
+    CTIMER_Init(CTIMER1, &config);
+    CTIMER_RegisterCallBack(CTIMER1, callback, kCTIMER_SingleCallback);
+    CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_0, &match);
+    match.matchValue = ECHO_TIMEOUT_US;
+    CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_1, &match);
+}
+
+bool Hcsr04_Start(void)
+{
+    if (s_state != kIdle)
+    {
+        return false;
+    }
+
+    CTIMER_Reset(CTIMER1);
+    CTIMER_ClearStatusFlags(CTIMER1, kCTIMER_Match0Flag | kCTIMER_Match1Flag | kCTIMER_Capture0Flag);
+    s_state = kTriggerHigh;
+    GPIO_PinWrite(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, 1U);
+    CTIMER_StartTimer(CTIMER1);
+    return true;
+}
+
+hcsr04_result_t Hcsr04_TakeResult(uint32_t *echo_us)
+{
+    const measurement_state_t state = s_state;
+    if (state == kEchoReady)
+    {
+        *echo_us = s_echo_us;
+        s_state = kIdle;
+        return kHcsr04_Echo;
+    }
+    if (state == kTimedOut)
+    {
+        s_state = kIdle;
+        return kHcsr04_NoEcho;
+    }
+    return kHcsr04_Pending;
+}

@@ -8,6 +8,8 @@
 #include "board.h"
 #include "app.h"
 #include "peripherals.h"
+#include "hcsr04.h"
+#include <stdio.h>
 #include "keypad.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
@@ -54,6 +56,7 @@ int main(void)
         while (1) { }
     }
     Keypad_Init();
+    Hcsr04_Init();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
     (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
@@ -65,6 +68,7 @@ int main(void)
 
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = s_tick_ms;
+    uint32_t last_trigger = last_scan;
     while (1)
     {
         if (non_blocking_gets(received_line))
@@ -77,6 +81,24 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
+            uint32_t echo_us;
+            const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
+            if (result == kHcsr04_Echo)
+            {
+                char message[32];
+                (void)snprintf(message, sizeof(message), "ECHO: %lu us\r\n", (unsigned long)echo_us);
+                (void)non_blocking_printf(message);
+            }
+            else if (result == kHcsr04_NoEcho)
+            {
+                (void)non_blocking_printf("ECHO: sin eco\r\n");
+            }
+
+            if (now - last_trigger >= 100U && Hcsr04_Start())
+            {
+                last_trigger = now;
+            }
+
             if (lcd_status == kStatus_Success)
             {
                 LCD_Poll();

@@ -24,6 +24,10 @@ mcux_add_source(
             frdmmcxa156/board/peripherals.h
 )
 mcux_add_source(
+    SOURCES frdmmcxa156/board/hcsr04.c
+            frdmmcxa156/board/hcsr04.h
+)
+mcux_add_source(
     SOURCES frdmmcxa156/board/lcd.c
             frdmmcxa156/board/lcd.h
 )
