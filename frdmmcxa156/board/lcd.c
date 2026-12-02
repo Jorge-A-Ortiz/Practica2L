@@ -1,9 +1,6 @@
 #include "lcd.h"
-#include "fsl_clock.h"
-#include "clock_config.h"
+#include "peripherals.h"
 #include "fsl_lpi2c.h"
-#include "fsl_port.h"
-#include "fsl_reset.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -45,7 +42,7 @@ static lpi2c_master_transfer_t LCD_TransferConfig(uint8_t *data, size_t size)
 static status_t LCD_Transfer(uint8_t *data, size_t size)
 {
     lpi2c_master_transfer_t transfer = LCD_TransferConfig(data, size);
-    return LPI2C_MasterTransferBlocking(LPI2C3, &transfer);
+    return BOARD_SensorI2cTransfer(LPI2C3_PERIPHERAL, &transfer);
 }
 
 static void LCD_Encode(uint8_t byte, uint8_t rs, uint8_t data[6])
@@ -101,27 +98,7 @@ static void LCD_Complete(LPI2C_Type *base, lpi2c_master_handle_t *handle,
 
 status_t LCD_Init(void)
 {
-    /* The peripheral implements open-drain I2C. External pull-ups and
-     * a bidirectional level shifter are required for a 5 V backpack. */
-    const port_pin_config_t pins = {
-        .mux = kPORT_MuxAlt2,
-        .openDrainEnable = kPORT_OpenDrainDisable,
-        .inputBuffer = kPORT_InputBufferEnable,
-    };
-    lpi2c_master_config_t config;
     s_ready = false;
-    CLOCK_EnableClock(kCLOCK_GatePORT3);
-    /* PORT3 is already out of reset. Do not reset the keypad or LED. */
-    PORT_SetPinConfig(PORT3, 27U, &pins); /* J5-5 SCL */
-    PORT_SetPinConfig(PORT3, 28U, &pins); /* J5-6 SDA */
-    CLOCK_SetClockDiv(kCLOCK_DivLPI2C3, 1U);
-    CLOCK_AttachClk(kFRO12M_to_LPI2C3);
-    RESET_ReleasePeripheralReset(kLPI2C3_RST_SHIFT_RSTn);
-    LPI2C_MasterGetDefaultConfig(&config);
-    config.baudRate_Hz = 100000U;
-    config.pinConfig = kLPI2C_2PinOpenDrain;
-    config.pinLowTimeout_ns = 2000000U;
-    LPI2C_MasterInit(LPI2C3, &config, BOARD_BOOTCLOCKFRO12M_FRO_12M_CLOCK);
 
     LCD_Delay(50000U);
     uint8_t idle = LCD_BL;
@@ -180,7 +157,7 @@ status_t LCD_Init(void)
     }
 
     /* Future display updates use interrupts rather than blocking delays. */
-    LPI2C_MasterTransferCreateHandle(LPI2C3, &s_handle, LCD_Complete, NULL);
+    LPI2C_MasterTransferCreateHandle(LPI2C3_PERIPHERAL, &s_handle, LCD_Complete, NULL);
     s_index = LCD_FRAME_BYTES;
     s_transfer_status = kStatus_Success;
     s_in_flight = false;
@@ -230,7 +207,7 @@ void LCD_Poll(void)
     LCD_Encode(s_frame[s_index], rs, s_payload);
     lpi2c_master_transfer_t transfer = LCD_TransferConfig(s_payload, sizeof(s_payload));
     s_in_flight = true;
-    const status_t result = LPI2C_MasterTransferNonBlocking(LPI2C3, &s_handle, &transfer);
+    const status_t result = LPI2C_MasterTransferNonBlocking(LPI2C3_PERIPHERAL, &s_handle, &transfer);
     if (result != kStatus_Success)
     {
         s_transfer_status = result;
@@ -239,6 +216,11 @@ void LCD_Poll(void)
         return;
     }
     ++s_index;
+}
+
+bool LCD_IsTransferInFlight(void)
+{
+    return s_in_flight;
 }
 
 status_t LCD_GetUpdateStatus(void)

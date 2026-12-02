@@ -1,133 +1,60 @@
 #include "hcsr04.h"
-
-#include "clock_config.h"
-#include "fsl_ctimer.h"
-#include "fsl_gpio.h"
-#include "fsl_port.h"
+#include "peripherals.h"
 
 enum
 {
-    TRIGGER_US = 12U,
-    ECHO_TIMEOUT_US = 30000U,
-    COUNTER_HZ = 1000000U,
+    HCSR04_I2C_ADDRESS = 0x57U,
+    HCSR04_MEASURE_COMMAND = 0x01U,
+    HCSR04_CONVERSION_MS = 210U,
+    HCSR04_PERIOD_MS = 250U,
 };
 
-typedef enum
-{
-    kIdle,
-    kTriggerHigh,
-    kWaitingRise,
-    kWaitingFall,
-    kEchoReady,
-    kTimedOut,
-} measurement_state_t;
+/* RCWL-9610 reports thousandths of a millimeter. Some revisions report millimeters. */
+#ifndef HCSR04_COUNTS_PER_MM
+#define HCSR04_COUNTS_PER_MM 1000U
+#endif
 
-static volatile measurement_state_t s_state;
-static uint32_t s_rise_us;
-static volatile uint32_t s_echo_us;
+static uint32_t s_last_command_ms = 0U - HCSR04_PERIOD_MS;
+static bool s_waiting_for_measurement;
 
-static void FinishMeasurement(measurement_state_t result)
+hcsr04_result_t Hcsr04_Poll(uint32_t now_ms, uint32_t *distance_mm, status_t *i2c_status)
 {
-    CTIMER_StopTimer(CTIMER1);
-    CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
-    CTIMER_EnableFallingEdgeCapture(CTIMER1, kCTIMER_Capture_1, false);
-    GPIO_PinWrite(GPIO3, 17U, 0U);
-    s_state = result;
-}
-
-static void HandleTimer(uint32_t flags)
-{
-    if ((flags & kCTIMER_Match1Flag) != 0U)
+    const uint32_t elapsed_ms = now_ms - s_last_command_ms;
+    const uint32_t interval_ms = s_waiting_for_measurement ? HCSR04_CONVERSION_MS : HCSR04_PERIOD_MS;
+    if (elapsed_ms < interval_ms)
     {
-        FinishMeasurement(kTimedOut);
-        return;
+        return kHcsr04_Pending;
     }
 
-    if ((flags & kCTIMER_Match0Flag) != 0U && s_state == kTriggerHigh)
-    {
-        s_state = kWaitingRise;
-        CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_0, kCTIMER_Capture_RiseEdge, true);
-        CTIMER_SetupCapture(CTIMER1, kCTIMER_Capture_1, kCTIMER_Capture_FallEdge, true);
-        GPIO_PinWrite(GPIO3, 17U, 0U);
-    }
-
-    if ((flags & kCTIMER_Capture0Flag) != 0U && s_state == kWaitingRise)
-    {
-        s_rise_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_0);
-        CTIMER_EnableRisingEdgeCapture(CTIMER1, kCTIMER_Capture_0, false);
-        s_state = kWaitingFall;
-    }
-
-    if ((flags & kCTIMER_Capture1Flag) != 0U && s_state == kWaitingFall)
-    {
-        const uint32_t fall_us = CTIMER_GetCaptureValue(CTIMER1, kCTIMER_Capture_1);
-        if (fall_us > s_rise_us)
-        {
-            s_echo_us = fall_us - s_rise_us;
-            FinishMeasurement(kEchoReady);
-        }
-    }
-}
-
-void Hcsr04_Init(void)
-{
-    CLOCK_EnableClock(kCLOCK_GatePORT3);
-    CLOCK_EnableClock(kCLOCK_GateGPIO3);
-    PORT_SetPinMux(PORT3, 17U, kPORT_MuxAlt0);
-    const gpio_pin_config_t trig_config = {.pinDirection = kGPIO_DigitalOutput, .outputLogic = 0U};
-    GPIO_PinInit(GPIO3, 17U, &trig_config);
-    static ctimer_callback_t callback[] = {HandleTimer};
-    ctimer_config_t config;
-    ctimer_match_config_t match = {
-        .matchValue = TRIGGER_US,
-        .enableInterrupt = true,
+    uint8_t command = HCSR04_MEASURE_COMMAND;
+    uint8_t response[3];
+    const bool reading = s_waiting_for_measurement;
+    lpi2c_master_transfer_t transfer = {
+        .flags = kLPI2C_TransferDefaultFlag,
+        .slaveAddress = HCSR04_I2C_ADDRESS,
+        .direction = reading ? kLPI2C_Read : kLPI2C_Write,
+        .data = reading ? response : &command,
+        .dataSize = reading ? sizeof(response) : sizeof(command),
     };
 
-    CLOCK_AttachClk(kFRO12M_to_CTIMER1);
-    CLOCK_SetClockDiv(kCLOCK_DivCTIMER1, 1U);
-    CTIMER_GetDefaultConfig(&config);
-    config.prescale = BOARD_BOOTCLOCKFRO12M_FRO_12M_CLOCK / COUNTER_HZ - 1U;
-    CTIMER_Init(CTIMER1, &config);
-    CTIMER_RegisterCallBack(CTIMER1, callback, kCTIMER_SingleCallback);
-    CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_0, &match);
-    match.matchValue = ECHO_TIMEOUT_US;
-    CTIMER_SetupMatch(CTIMER1, kCTIMER_Match_1, &match);
-    NVIC_SetPriority(CTIMER1_IRQn, 2U);
-    EnableIRQ(CTIMER1_IRQn);
-}
-
-bool Hcsr04_Start(void)
-{
-    if (s_state != kIdle)
+    if (!reading)
     {
-        return false;
+        s_last_command_ms = now_ms;
+    }
+    const status_t status = BOARD_SensorI2cTransfer(LPI2C3_PERIPHERAL, &transfer);
+    s_waiting_for_measurement = !reading && (status == kStatus_Success);
+    if (status != kStatus_Success)
+    {
+        *i2c_status = status;
+        return kHcsr04_I2cError;
+    }
+    if (!reading)
+    {
+        return kHcsr04_Pending;
     }
 
-    CTIMER_Reset(CTIMER1);
-    CTIMER_ClearStatusFlags(CTIMER1, kCTIMER_Match0Flag | kCTIMER_Match1Flag |
-                                    kCTIMER_Capture0Flag | kCTIMER_Capture1Flag);
-    s_state = kTriggerHigh;
-    GPIO_PinWrite(GPIO3, 17U, 1U);
-    CTIMER_StartTimer(CTIMER1);
-    return true;
+    const uint32_t raw = ((uint32_t)response[0] << 16U) |
+                         ((uint32_t)response[1] << 8U) | (uint32_t)response[2];
+    *distance_mm = (raw + HCSR04_COUNTS_PER_MM / 2U) / HCSR04_COUNTS_PER_MM;
+    return kHcsr04_Distance;
 }
-
-hcsr04_result_t Hcsr04_TakeResult(uint32_t *echo_us)
-{
-    const measurement_state_t state = s_state;
-    if (state == kEchoReady)
-    {
-        *echo_us = s_echo_us;
-        s_state = kIdle;
-        return kHcsr04_Echo;
-    }
-    if (state == kTimedOut)
-    {
-        s_state = kIdle;
-        return kHcsr04_NoEcho;
-    }
-    return kHcsr04_Pending;
-}
-
-
-

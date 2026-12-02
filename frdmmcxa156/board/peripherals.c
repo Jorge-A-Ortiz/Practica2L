@@ -173,7 +173,7 @@ instance:
       - pinConfig: 'kLPI2C_2PinOpenDrain'
       - baudRate_Hz: '100000'
       - busIdleTimeout_ns: '0'
-      - pinLowTimeout_ns: '0'
+      - pinLowTimeout_ns: '1000000'
       - sdaGlitchFilterWidth_ns: '0'
       - sclGlitchFilterWidth_ns: '0'
       - hostRequest:
@@ -182,7 +182,7 @@ instance:
         - polarity: 'kLPI2C_HostRequestPinActiveHigh'
       - edmaRequestSources: ''
     - transfer:
-      - blocking: 'false'
+      - blocking: 'true'
       - enable_custom_handle: 'false'
       - callback:
         - name: ''
@@ -198,7 +198,57 @@ instance:
     - quick_selection: 'qs_master_transfer'
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
-const lpi2c_master_config_t LPI2C0_masterConfig = {
+/* clang-format off */
+/* TEXT BELOW IS USED AS SETTING FOR TOOLS *************************************
+instance:
+- name: 'LPI2C3'
+- type: 'lpi2c'
+- mode: 'master'
+- custom_name_enabled: 'false'
+- type_id: 'lpi2c_2.2.0'
+- functional_group: 'BOARD_InitPeripherals'
+- peripheral: 'LPI2C3'
+- config_sets:
+  - main:
+    - clockSource: 'Lpi2cClock'
+    - clockSourceFreq: 'ClocksTool_DefaultInit'
+  - interrupt_vector: []
+  - master:
+    - mode: 'transfer'
+    - config:
+      - enableMaster: 'true'
+      - enableDoze: 'true'
+      - debugEnable: 'false'
+      - ignoreAck: 'false'
+      - pinConfig: 'kLPI2C_2PinOpenDrain'
+      - baudRate_Hz: '100000'
+      - busIdleTimeout_ns: '0'
+      - pinLowTimeout_ns: '2000000'
+      - sdaGlitchFilterWidth_ns: '0'
+      - sclGlitchFilterWidth_ns: '0'
+      - hostRequest:
+        - enable: 'false'
+        - source: 'kLPI2C_HostRequestExternalPin'
+        - polarity: 'kLPI2C_HostRequestPinActiveHigh'
+      - edmaRequestSources: ''
+    - transfer:
+      - blocking: 'true'
+      - enable_custom_handle: 'false'
+      - callback:
+        - name: ''
+        - userData: ''
+      - flags: ''
+      - slaveAddress: '0'
+      - direction: 'kLPI2C_Write'
+      - subaddress: '0'
+      - subaddressSize: '1'
+      - blocking_buffer: 'false'
+      - enable_custom_buffer: 'false'
+      - dataSize: '1'
+    - quick_selection: 'qs_master_transfer'
+ * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
+/* clang-format on */
+static const lpi2c_master_config_t s_sensorI2cConfig = {
   .enableMaster = true,
   .enableDoze = true,
   .debugEnable = false,
@@ -206,7 +256,7 @@ const lpi2c_master_config_t LPI2C0_masterConfig = {
   .pinConfig = kLPI2C_2PinOpenDrain,
   .baudRate_Hz = 100000UL,
   .busIdleTimeout_ns = 0UL,
-  .pinLowTimeout_ns = 0UL,
+  .pinLowTimeout_ns = 1000000UL,
   .sdaGlitchFilterWidth_ns = 0U,
   .sclGlitchFilterWidth_ns = 0U,
   .hostRequest = {
@@ -215,21 +265,25 @@ const lpi2c_master_config_t LPI2C0_masterConfig = {
     .polarity = kLPI2C_HostRequestPinActiveHigh
   }
 };
-lpi2c_master_transfer_t LPI2C0_masterTransfer = {
-  .flags = kLPI2C_TransferDefaultFlag,
-  .slaveAddress = 0,
-  .direction = kLPI2C_Write,
-  .subaddress = 0,
-  .subaddressSize = 1,
-  .data = LPI2C0_masterBuffer,
-  .dataSize = 1
-};
-lpi2c_master_handle_t LPI2C0_masterHandle;
-uint8_t LPI2C0_masterBuffer[LPI2C0_MASTER_BUFFER_SIZE];
+static void SensorI2c_Init(LPI2C_Type *base)
+{
+    lpi2c_master_config_t config = s_sensorI2cConfig;
+    if (base == LPI2C3_PERIPHERAL)
+    {
+        config.pinLowTimeout_ns = 2000000U;
+    }
+    LPI2C_MasterInit(base, &config, LPI2C_SENSOR_CLOCK_FREQ);
+}
 
-static void LPI2C0_init(void) {
-  LPI2C_MasterInit(LPI2C0_PERIPHERAL, &LPI2C0_masterConfig, LPI2C0_CLOCK_FREQ);
-  LPI2C_MasterTransferCreateHandle(LPI2C0_PERIPHERAL, &LPI2C0_masterHandle, NULL, NULL);
+status_t BOARD_SensorI2cTransfer(LPI2C_Type *base, lpi2c_master_transfer_t *transfer)
+{
+    const status_t status = LPI2C_MasterTransferBlocking(base, transfer);
+    if (status != kStatus_Success)
+    {
+        /* Reset only the controller whose transaction failed. */
+        SensorI2c_Init(base);
+    }
+    return status;
 }
 
 /***********************************************************************************************************************
@@ -239,7 +293,8 @@ void BOARD_InitPeripherals(void)
 {
   /* Initialize components */
   CTIMER0_init();
-  LPI2C0_init();
+  SensorI2c_Init(LPI2C0_PERIPHERAL);
+  SensorI2c_Init(LPI2C3_PERIPHERAL);
 }
 
 /***********************************************************************************************************************

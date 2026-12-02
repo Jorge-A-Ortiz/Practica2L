@@ -30,16 +30,15 @@ Desconectar la alimentación antes de cambiar el cableado. Compartir GND entre l
 | LCD SDA | P3_28 | J5-6 (SDA) | LPI2C3 | Datos bidireccionales mediante adaptación de nivel |
 | LCD SCL | P3_27 | J5-5 (SCL) | LPI2C3 | Reloj I2C mediante adaptación de nivel |
 | LCD VCC / GND | No aplica | J5-7 (5V0) / J5-8 (GND) | Alimentación | 5 V si el módulo es de 5 V; tierra común |
-| HC-SR04 TRIG | P3_17 | J1-5 | GPIO3 | Salida de disparo, en bajo al arrancar |
-| HC-SR04 ECHO | P1_6 | J1-3 | CTIMER1, capturas 0 y 1 (`CT_INP6` por INPUTMUX) | Entrada con adaptación a 3.3 V |
+| HC-SR04 multimodo SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Dirección de 7 bits `0x57`, bus compartido con el LCD |
 | Fases del 28BYJ-48                | Por asignar   | Por asignar           | GPIO, pasos por timer | 4 salidas hacia ULN2003                                  |
 | Cursor del potenciómetro de 10 kΩ | Por asignar   | Por asignar           | ADC                   | Entrada, extremos a 3.3 V y GND                          |
 | Salida analógica y tono           | Por asignar   | Por asignar           | DAC                   | Salida hacia instrumento, zumbador pasivo o amplificador |
 
 - **Cableado del teclado:** usar la hilera de pines impares de J3. Desde J3-1, el orden es R1, R2, R3, R4, C1, C2, C3 y C4. Confirmar el orden del conector del teclado con su ficha o con un multímetro en continuidad antes de cablear. [Manual UM12121, figura 16](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=25)
-- Alimentar el HC-SR04 a 5 V y adaptar ECHO con un divisor de 1 kΩ en serie y 2 kΩ a GND, o con un convertidor de nivel. Conectar la salida adaptada a J1-3. `CTIMER0` sigue como base interna de 1 ms y `CTIMER1` queda reservado para medir el eco en el Hito 2.
+- Seleccionar el modo I2C según la revisión del ultrasónico. Conectar ECHO/TX/SDA a J5-6 y TRIG/RX/SCL a J5-5, del lado de 3.3 V del adaptador de nivel del LCD, con tierra común y pull-ups a 3.3 V. Confirmar que el módulo sea compatible con la tensión del bus.
 - Alimentar el motor mediante el ULN2003 con 5 V, preferiblemente de una fuente externa. Si se usa el 5 V de la placa, documentar la corriente medida. No usar el pin de 3.3 V para el motor.
-- **LCD HD44780 16×2 con adaptador I2C:** reservar LPI2C3 (P3_28 SDA y P3_27 SCL, J5-6 y J5-5), libre respecto del teclado, la consola, los LED y el mapa actual. No reutilizar estos pines para los módulos aún por asignar. Bus a 100 kHz, reloj FRO12M de 12 MHz, modo maestro. Confirmar el modelo del expansor y su dirección de 7 bits en placa (habitualmente `0x27` o `0x3F` para PCF8574/PCF8574A). RS, E y D4–D7 se controlan desde el expansor en modo de 4 bits; RW se mantiene en 0 mediante el expansor, no se cablea al MCU. No conectar RW a GND directamente si está unido a una salida del adaptador. Ajustar el contraste con el potenciómetro del módulo.
+- **LCD HD44780 16×2 con adaptador I2C:** reservar LPI2C3 (P3_28 SDA y P3_27 SCL, J5-6 y J5-5), compartido con el ultrasónico de dirección `0x57`. Bus a 100 kHz, reloj FRO12M de 12 MHz, modo maestro. Confirmar el modelo del expansor y su dirección de 7 bits en placa (habitualmente `0x27` o `0x3F` para PCF8574/PCF8574A). RS, E y D4–D7 se controlan desde el expansor en modo de 4 bits; RW se mantiene en 0 mediante el expansor, no se cablea al MCU. No conectar RW a GND directamente si está unido a una salida del adaptador. Ajustar el contraste con el potenciómetro del módulo.
 - Si el adaptador se alimenta a 5 V, usar un conversor bidireccional I2C de 3.3 V a 5 V con pull-ups al voltaje correspondiente de cada lado; conectar LV a 3.3 V (J6-7, VDD_BOARD en configuración de 3.3 V), HV a 5 V y compartir GND. No conectar SDA/SCL con pull-ups a 5 V directamente al MCU. [Manual UM12121, figura 17](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=26)
 - El equipo solo dispone de un LCD HD44780 con adaptador I2C. El profesor aceptó este montaje para el requisito GPIO-02. El HD44780 opera en modo de 4 bits y el expansor maneja sus señales GPIO.
 - En el Hito 1, completar y contrastar el mapa con el pin mux y el manual de la placa. Para cada señal, registrar el pin del MCU, header y número, periférico y canal, y dirección. Registrar también reloj e IRQ donde correspondan. [Manual UM12121 de NXP](https://www.nxp.com/docs/en/user-manual/UM12121.pdf)
@@ -88,6 +87,8 @@ En cada relevo, registrar el **responsable, hash del commit, configuración o ca
 ### Hito 2. Distancia y temperatura
 
 **Punto de partida:** tick, consola y LCD validados en el Hito 1.
+
+> La versión I2C lee la distancia que calcula el módulo y conserva la lectura de temperatura por separado. El driver usa el formato RCWL-9610 de milésimas de milímetro. Para una revisión que entregue milímetros, compilar con `HCSR04_COUNTS_PER_MM=1`. La captura CTIMER de ECHO y la compensación externa descritas en el plan original requieren verificación aparte para el requisito TMR-01.
 
 1. Montar el HC-SR04 con tierras comunes y el divisor o convertidor de nivel en ECHO. Confirmar el cableado antes de energizar.
 2. Escribir el driver del HC-SR04. Generar TRIG, capturar la subida y la bajada de ECHO con CTIMER a 1 µs de resolución y publicar el ancho del pulso al bucle principal. Si no se completa la captura en 30 ms, publicar una lectura sin eco y habilitar el siguiente disparo.

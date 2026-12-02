@@ -19,8 +19,8 @@
 #include <stdint.h>
 
 #define TELEMETRY_PERIOD_MS 100U
-#define DISTANCE_MIN_CM 2.0f
-#define DISTANCE_MAX_CM 400.0f
+#define DISTANCE_MIN_MM 20U
+#define DISTANCE_MAX_MM 4000U
 
 static volatile uint32_t s_tick_ms;
 
@@ -98,7 +98,6 @@ int main(void)
     }
 
     Keypad_Init();
-    Hcsr04_Init();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
     (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
@@ -110,10 +109,10 @@ int main(void)
 
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = s_tick_ms;
-    uint32_t last_trigger = last_scan;
     uint32_t last_telemetry = last_scan;
-    uint32_t latest_echo_us = 0U;
-    hcsr04_result_t latest_echo_state = kHcsr04_Pending;
+    uint32_t latest_distance_mm = 0U;
+    status_t sonar_i2c_status = kStatus_Success;
+    hcsr04_result_t latest_sonar_result = kHcsr04_Pending;
 
     while (1)
     {
@@ -127,21 +126,13 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
-            uint32_t echo_us;
-            const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
-            if (result == kHcsr04_Echo)
+            if (!LCD_IsTransferInFlight())
             {
-                latest_echo_state = result;
-                latest_echo_us = echo_us;
-            }
-            else if (result == kHcsr04_NoEcho)
-            {
-                latest_echo_state = result;
-            }
-
-            if ((now - last_trigger) >= TELEMETRY_PERIOD_MS && Hcsr04_Start())
-            {
-                last_trigger = now;
+                const hcsr04_result_t result = Hcsr04_Poll(now, &latest_distance_mm, &sonar_i2c_status);
+                if (result != kHcsr04_Pending)
+                {
+                    latest_sonar_result = result;
+                }
             }
 
             if ((now - last_telemetry) >= TELEMETRY_PERIOD_MS)
@@ -169,40 +160,40 @@ int main(void)
                 AppendText(line1, sizeof(line1), &lcd_length, "T:");
                 AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c);
 
-                if (latest_echo_state == kHcsr04_Echo)
+                lcd_length = 0U;
+                const bool valid_distance = latest_sonar_result == kHcsr04_Distance &&
+                    latest_distance_mm >= DISTANCE_MIN_MM && latest_distance_mm <= DISTANCE_MAX_MM;
+                AppendText(line2, sizeof(line2), &lcd_length, "D:");
+                if (valid_distance)
                 {
-                    const float distance_cm =
-                        ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
-                    if ((distance_cm >= DISTANCE_MIN_CM) && (distance_cm <= DISTANCE_MAX_CM))
-                    {
-                        const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
-                        AppendText(message, sizeof(message), &length, " D:");
-                        AppendUnsigned(message, sizeof(message), &length, distance_tenths / 10U);
-                        AppendChar(message, sizeof(message), &length, '.');
-                        AppendUnsigned(message, sizeof(message), &length, distance_tenths % 10U);
-                        AppendText(message, sizeof(message), &length, " cm ECHO:");
-                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
-                        AppendText(message, sizeof(message), &length, " us\r\n");
-
-                        AppendText(line2, sizeof(line2), &lcd_length, "D:");
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths / 10U);
-                        AppendChar(line2, sizeof(line2), &lcd_length, '.');
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths % 10U);
-                        AppendText(line2, sizeof(line2), &lcd_length, "cm");
-                    }
-                    else
-                    {
-                        AppendText(message, sizeof(message), &length, " D:---.-cm ECHO:");
-                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
-                        AppendText(message, sizeof(message), &length, " us fuera de rango\r\n");
-                        AppendText(line2, sizeof(line2), &lcd_length, "D:---.-cm");
-                    }
+                    AppendUnsigned(line2, sizeof(line2), &lcd_length, latest_distance_mm / 10U);
+                    AppendChar(line2, sizeof(line2), &lcd_length, '.');
+                    AppendUnsigned(line2, sizeof(line2), &lcd_length, latest_distance_mm % 10U);
+                    AppendText(line2, sizeof(line2), &lcd_length, "cm");
                 }
                 else
                 {
-                    AppendText(message, sizeof(message), &length, " D:---.-cm ECHO:--- us sin eco\r\n");
-                    AppendText(line2, sizeof(line2), &lcd_length, "D:---.-cm");
+                    AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
                 }
+
+                AppendChar(message, sizeof(message), &length, ' ');
+                AppendText(message, sizeof(message), &length, line2);
+                if (latest_sonar_result == kHcsr04_I2cError)
+                {
+                    AppendText(message, sizeof(message), &length,
+                               sonar_i2c_status == kStatus_LPI2C_Nak ? " I2C 0x57 sin ACK" : " I2C 0x57 error ");
+                    if (sonar_i2c_status != kStatus_LPI2C_Nak)
+                    {
+                        AppendUnsigned(message, sizeof(message), &length, (uint32_t)sonar_i2c_status);
+                    }
+                }
+                else if (latest_sonar_result == kHcsr04_Distance && !valid_distance)
+                {
+                    AppendText(message, sizeof(message), &length, " fuera de rango: ");
+                    AppendUnsigned(message, sizeof(message), &length, latest_distance_mm);
+                    AppendText(message, sizeof(message), &length, " mm");
+                }
+                AppendText(message, sizeof(message), &length, "\r\n");
 
                 (void)non_blocking_printf(message);
                 if (lcd_status == kStatus_Success)

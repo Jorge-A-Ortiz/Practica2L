@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 mcux_add_configuration(
-    CC "-DSDK_DEBUGCONSOLE=1"
+    CC "-DSDK_DEBUGCONSOLE=1 -DI2C_RETRY_TIMES=1000U"
     CX "-DSDK_DEBUGCONSOLE=1"
 )
 

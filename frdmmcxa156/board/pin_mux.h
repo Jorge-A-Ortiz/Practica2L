@@ -30,10 +30,6 @@ void BOARD_InitBootPins(void);
 #define PCR_PE_pe1 0x01u   /*!<@brief Pull Enable: Enables */
 #define PCR_PS_ps1 0x01u   /*!<@brief Pull Select: Enables internal pullup resistor */
 
-/* HC-SR04 ECHO on J1-3 (P1_6, alternate function CT_INP6). */
-#define BOARD_INITPINS_HC_SR04_ECHO_PORT PORT1
-#define BOARD_INITPINS_HC_SR04_ECHO_PIN 6U
-
 /*! @name PORT3_12 (number 63), LED_RED
   @{ */
 

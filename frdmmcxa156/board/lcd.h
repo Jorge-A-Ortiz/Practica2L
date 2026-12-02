@@ -13,6 +13,9 @@ status_t LCD_QueueLines(const char *line1, const char *line2);
 /* Service one asynchronous transfer. Call once per millisecond. */
 void LCD_Poll(void);
 
+/* True while this LCD driver owns a hardware transfer on LPI2C3. */
+bool LCD_IsTransferInFlight(void);
+
 /* Last result of the asynchronous update (busy until completed). */
 status_t LCD_GetUpdateStatus(void);
 

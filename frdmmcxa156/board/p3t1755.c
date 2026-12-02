@@ -19,7 +19,7 @@ status_t P3T1755_ReadCelsius(float *temperature_c)
     transfer.dataSize = sizeof(data);
     transfer.flags = kLPI2C_TransferDefaultFlag;
 
-    status_t status = LPI2C_MasterTransferBlocking(LPI2C0_PERIPHERAL, &transfer);
+    status_t status = BOARD_SensorI2cTransfer(LPI2C0_PERIPHERAL, &transfer);
     if (status != kStatus_Success)
     {
         return status;

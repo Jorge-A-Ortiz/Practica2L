@@ -13,7 +13,6 @@ package_id: MCXA156VLL
 mcu_data: ksdk2_0
 processor_version: 26.06.20
 pin_labels:
-- {pin_num: '99', pin_signal: P1_6/TRIG_IN2/LPSPI0_PCS1/LPUART2_RTS_B/CT_INP6/CT4_MAT0/FLEXIO0_D14, label: HC_SR04_ECHO, identifier: HC_SR04_ECHO}
 - {pin_num: '63', pin_signal: P3_12/LPUART2_RTS_B/LPUART3_TXD/CT1_MAT2/PWM0_X0/FLEXIO0_D20/PWM1_A2, label: LED_RED, identifier: LED_RED}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
  */
@@ -22,7 +21,6 @@ pin_labels:
 #include "fsl_common.h"
 #include "fsl_port.h"
 #include "fsl_gpio.h"
-#include "fsl_inputmux.h"
 #include "pin_mux.h"
 
 /* FUNCTION ************************************************************************************************************
@@ -46,10 +44,10 @@ BOARD_InitPins:
     open_drain: disable, drive_strength: low, pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '78', peripheral: LPUART0, signal: RX, pin_signal: P0_2/TDO/SWO/LPUART0_RXD/LPSPI0_SCK/CT0_MAT0/UTICK_CAP0/FLEXIO0_D2, pull_select: up, pull_enable: enable}
   - {pin_num: '79', peripheral: LPUART0, signal: TX, pin_signal: P0_3/TDI/LPUART0_TXD/LPSPI0_SDO/CT0_MAT1/UTICK_CAP1/FLEXIO0_D3/CMP0_OUT}
-  - {pin_num: '99', peripheral: CTIMER1, signal: 'CAPTURE, 0', pin_signal: P1_6/TRIG_IN2/LPSPI0_PCS1/LPUART2_RTS_B/CT_INP6/CT4_MAT0/FLEXIO0_D14, pull_enable: disable,
-    input_buffer: enable}
   - {pin_num: '84', peripheral: LPI2C0, signal: SCL, pin_signal: P0_17/LPI2C0_SCL/LPSPI0_PCS3/CT0_MAT1/UTICK_CAP3/FLEXIO0_D1, open_drain: enable}
   - {pin_num: '83', peripheral: LPI2C0, signal: SDA, pin_signal: P0_16/LPI2C0_SDA/LPSPI0_PCS2/CT0_MAT0/UTICK_CAP2/FLEXIO0_D0, open_drain: enable}
+  - {pin_num: '51', peripheral: LPI2C3, signal: SDA, pin_signal: P3_28/TRIG_IN11/LPI2C3_SDA/LPUART4_RXD/CT_INP12/CT3_MAT2/FLEXIO0_D28, open_drain: disable, input_buffer: enable}
+  - {pin_num: '52', peripheral: LPI2C3, signal: SCL, pin_signal: P3_27/TRIG_OUT7/LPI2C3_SCL/LPUART4_TXD/CT_INP13/CT3_MAT1/FLEXIO0_D27, open_drain: disable, input_buffer: enable}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
  */
 /* clang-format on */
@@ -79,20 +77,6 @@ void BOARD_InitPins(void)
     /* PORT3 peripheral is released from reset */
     RESET_ReleasePeripheralReset(kPORT3_RST_SHIFT_RSTn);
 
-    /* Route ECHO to both capture channels for separate rising and falling edges. */
-    CLOCK_EnableClock(kCLOCK_GatePORT1);
-    RESET_ReleasePeripheralReset(kPORT1_RST_SHIFT_RSTn);
-    const port_pin_config_t echo_config = {
-        .pullSelect = kPORT_PullDisable,
-        .mux = kPORT_MuxAlt4,
-        .inputBuffer = kPORT_InputBufferEnable,
-    };
-    PORT_SetPinConfig(BOARD_INITPINS_HC_SR04_ECHO_PORT, BOARD_INITPINS_HC_SR04_ECHO_PIN, &echo_config);
-    CLOCK_EnableClock(kCLOCK_GateINPUTMUX0);
-    RESET_ReleasePeripheralReset(kINPUTMUX0_RST_SHIFT_RSTn);
-    INPUTMUX_AttachSignal(INPUTMUX0, 0U, kINPUTMUX_CtimerInp6ToTimer1Captsel);
-    INPUTMUX_AttachSignal(INPUTMUX0, 1U, kINPUTMUX_CtimerInp6ToTimer1Captsel);
-
     /* PORT0_16 (pin 83) is configured as LPI2C0_SDA */
     PORT_SetPinMux(PORT0, 16U, kPORT_MuxAlt2);
 
@@ -118,6 +102,15 @@ void BOARD_InitPins(void)
 
                       /* Input Buffer Enable: Enables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe1));
+
+    /* LPI2C3 provides open-drain signaling on J5-6 (SDA) and J5-5 (SCL). */
+    const port_pin_config_t lcd_sonar_i2c_pins = {
+        .mux = kPORT_MuxAlt2,
+        .openDrainEnable = kPORT_OpenDrainDisable,
+        .inputBuffer = kPORT_InputBufferEnable,
+    };
+    PORT_SetPinConfig(PORT3, 27U, &lcd_sonar_i2c_pins);
+    PORT_SetPinConfig(PORT3, 28U, &lcd_sonar_i2c_pins);
 
     /* PORT0_2 (pin 78) is configured as LPUART0_RXD */
     PORT_SetPinMux(PORT0, 2U, kPORT_MuxAlt2);
