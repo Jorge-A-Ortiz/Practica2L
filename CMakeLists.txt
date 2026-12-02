@@ -20,11 +20,6 @@ mcux_add_source(
     SOURCES led_blinky.c
 )
 mcux_add_source(
-    SOURCES frdmmcxa156/board/keypad.c
-            frdmmcxa156/board/keypad.h
-            frdmmcxa156/board/keypad_pins.h
-)
-mcux_add_source(
     SOURCES frdmmcxa156/board/peripherals.c
             frdmmcxa156/board/peripherals.h
 )
@@ -35,3 +30,4 @@ mcux_add_source(
 mcux_convert_binary(BINARY ${APPLICATION_BINARY_DIR}/${MCUX_SDK_PROJECT_NAME}.bin)
 mcux_add_config_mex_path( PATH ${board} )
 mcux_add_include(INCLUDES led_blinky .)
+

@@ -68,8 +68,7 @@ instance:
 - peripheral: 'NVIC'
 - config_sets:
   - nvic:
-    - interrupt_table:
-      - 0: []
+    - interrupt_table: []
     - interrupts: []
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
@@ -79,45 +78,11 @@ static void NVIC_init(void) {
 } */
 
 /***********************************************************************************************************************
- * SysTick initialization code
- **********************************************************************************************************************/
-/* clang-format off */
-/* TEXT BELOW IS USED AS SETTING FOR TOOLS *************************************
-instance:
-- name: 'SysTick'
-- type: 'systick'
-- mode: 'GENERAL'
-- custom_name_enabled: 'false'
-- type_id: 'systick'
-- functional_group: 'BOARD_InitPeripherals'
-- peripheral: 'SysTick'
-- config_sets:
-  - fsl_systick:
-    - timingConfig:
-      - clockSource: 'ProcessorClock'
-      - clockSourceFreq: 'custom:12000000'
-      - reload: '1s'
-    - interrupt:
-      - IRQn: 'SysTick_IRQn'
-      - enable_custom_name: 'true'
-      - handler_custom_name: 'SysTick_Handler'
- * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
-/* clang-format on */
-
-static void SysTick_init(void) {
-  /* Initialize the systick module. */
-  SysTick->LOAD = (uint32_t)(SYSTICK_TICKS - 1UL);
-  SysTick->VAL = 0UL;
-  SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
-}
-
-/***********************************************************************************************************************
  * Initialization functions
  **********************************************************************************************************************/
 void BOARD_InitPeripherals(void)
 {
   /* Initialize components */
-  SysTick_init();
 }
 
 /***********************************************************************************************************************

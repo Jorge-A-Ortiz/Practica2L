@@ -1,5 +1,4 @@
 #include "keypad.h"
-
 #include "fsl_clock.h"
 #include "fsl_port.h"
 #include "fsl_reset.h"

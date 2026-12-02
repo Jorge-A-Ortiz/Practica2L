@@ -21,20 +21,21 @@ mcux_add_include(
 mcux_add_source(
     SOURCES board/clock_config.c
             board/clock_config.h
-)
-
-mcux_add_include(
-    INCLUDES board
-)
-
-mcux_add_source(
-    SOURCES board/pin_mux.c
+            board/pin_mux.c
             board/pin_mux.h
+            board/keypad.c
+            board/keypad.h
+            board/keypad_pins.h
+            board/non_blocking_uart_rx.c
+            board/non_blocking_uart_rx.h
+            board/non_blocking_uart_tx.c
+            board/non_blocking_uart_tx.h
 )
 
 mcux_add_include(
     INCLUDES board
 )
+
 
 mcux_add_source(
     SOURCES led_blinky/app.h

@@ -13,6 +13,8 @@
 #include "fsl_reset.h"
 #include "keypad.h"
 #include "lcd.h"
+#include "non_blocking_uart_rx.h"
+#include "non_blocking_uart_tx.h"
 
 /*******************************************************************************
  * Definitions
@@ -60,36 +62,36 @@ static void InitMillisecondTick(void)
     CTIMER_StartTimer(CTIMER0);
 }
 
-static void InitKeypadConsole(void)
-{
-    /* Only TX is needed for this diagnostic. */
-    const port_pin_config_t tx = {.mux = kPORT_MuxAlt2, .inputBuffer = kPORT_InputBufferEnable};
-    CLOCK_EnableClock(kCLOCK_GatePORT0);
-    RESET_ReleasePeripheralReset(kPORT0_RST_SHIFT_RSTn);
-    PORT_SetPinConfig(PORT0, 3U, &tx);
-    BOARD_InitDebugConsole();
-}
-
 /*!
  * @brief Main function
  */
 int main(void)
 {
     BOARD_InitHardware();
-    InitKeypadConsole();
+    if (!non_blocking_uart_init())
+    {
+        while (1) { }
+    }
     Keypad_Init();
     InitMillisecondTick();
 
-    PRINTF("SonarStep\r\nModo: MANUAL\r\n");
+    (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
     const status_t lcd_status = LCD_Init();
     if (lcd_status != kStatus_Success)
     {
-        PRINTF("LCD: error de inicializacion (%d)\r\n", (int)lcd_status);
+        (void)non_blocking_printf("LCD: error de inicializacion\r\n");
     }
 
+    char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = s_tick_ms;
     while (1)
     {
+        if (non_blocking_gets(received_line))
+        {
+            (void)non_blocking_printf(received_line);
+            (void)non_blocking_printf("\r\n");
+        }
+
         const uint32_t now = s_tick_ms;
         if (now != last_scan)
         {
@@ -101,8 +103,11 @@ int main(void)
             const char key = Keypad_Poll(now);
             if (key != '\0')
             {
-                PRINTF("%c\r\n", key);
+                char response[4] = {key, '\r', '\n', '\0'};
+                (void)non_blocking_printf(response);
             }
         }
     }
 }
+
+
