@@ -1,17 +1,19 @@
 #ifndef HCSR04_H
 #define HCSR04_H
 
+#include <stdbool.h>
 #include <stdint.h>
-#include "fsl_common.h"
 
 typedef enum
 {
     kHcsr04_Pending,
-    kHcsr04_Distance,
-    kHcsr04_I2cError,
+    kHcsr04_Echo,
+    kHcsr04_NoEcho,
 } hcsr04_result_t;
 
-/* Call from the main loop. Outputs are written only for their respective result. */
-hcsr04_result_t Hcsr04_Poll(uint32_t now_ms, uint32_t *distance_mm, status_t *i2c_status);
+/* TRIG is P3_17; ECHO is captured on CTIMER1 CAP0 via P1_6 / CT_INP6. */
+void Hcsr04_Init(void);
+bool Hcsr04_Start(void);
+hcsr04_result_t Hcsr04_TakeResult(uint32_t *echo_us);
 
 #endif /* HCSR04_H */

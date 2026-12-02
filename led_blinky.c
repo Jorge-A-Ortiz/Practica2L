@@ -71,9 +71,8 @@ static void AppendTemperature(char *buffer, size_t capacity, size_t *length, flo
         AppendChar(buffer, capacity, length, '0');
     }
     AppendUnsigned(buffer, capacity, length, hundredths % 100U);
-    /* Extended ASCII 248 is the degree sign in CP437 terminals. */
-    AppendChar(buffer, capacity, length, (char)248);
-    AppendChar(buffer, capacity, length, 'C');
+    /* ASCII-only temperature unit avoids terminal code-page replacement. */
+    AppendText(buffer, capacity, length, "\xC2\xB0\x43");
 }
 
 void SysTick_Handler(void)
@@ -98,6 +97,8 @@ int main(void)
     }
 
     Keypad_Init();
+    Hcsr04_Init();
+    (void)Hcsr04_Start();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
     (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
@@ -110,8 +111,8 @@ int main(void)
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = s_tick_ms;
     uint32_t last_telemetry = last_scan;
-    uint32_t latest_distance_mm = 0U;
-    status_t sonar_i2c_status = kStatus_Success;
+    uint32_t latest_echo_us = 0U;
+    uint32_t last_trigger = last_scan;
     hcsr04_result_t latest_sonar_result = kHcsr04_Pending;
 
     while (1)
@@ -126,13 +127,21 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
-            if (!LCD_IsTransferInFlight())
+            uint32_t echo_us;
+            const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
+            if (result == kHcsr04_Echo)
             {
-                const hcsr04_result_t result = Hcsr04_Poll(now, &latest_distance_mm, &sonar_i2c_status);
-                if (result != kHcsr04_Pending)
-                {
-                    latest_sonar_result = result;
-                }
+                latest_sonar_result = result;
+                latest_echo_us = echo_us;
+            }
+            else if (result == kHcsr04_NoEcho)
+            {
+                latest_sonar_result = result;
+            }
+
+            if ((now - last_trigger) >= TELEMETRY_PERIOD_MS && Hcsr04_Start())
+            {
+                last_trigger = now;
             }
 
             if ((now - last_telemetry) >= TELEMETRY_PERIOD_MS)
@@ -161,37 +170,39 @@ int main(void)
                 AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c);
 
                 lcd_length = 0U;
-                const bool valid_distance = latest_sonar_result == kHcsr04_Distance &&
-                    latest_distance_mm >= DISTANCE_MIN_MM && latest_distance_mm <= DISTANCE_MAX_MM;
+                const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
                 AppendText(line2, sizeof(line2), &lcd_length, "D:");
+                AppendText(message, sizeof(message), &length, " D:");
                 if (valid_distance)
                 {
-                    AppendUnsigned(line2, sizeof(line2), &lcd_length, latest_distance_mm / 10U);
-                    AppendChar(line2, sizeof(line2), &lcd_length, '.');
-                    AppendUnsigned(line2, sizeof(line2), &lcd_length, latest_distance_mm % 10U);
-                    AppendText(line2, sizeof(line2), &lcd_length, "cm");
+                    const float distance_cm =
+                        ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
+                    if ((distance_cm >= 2.0f) && (distance_cm <= 400.0f))
+                    {
+                        const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths / 10U);
+                        AppendChar(line2, sizeof(line2), &lcd_length, '.');
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths % 10U);
+                        AppendText(line2, sizeof(line2), &lcd_length, "cm");
+                        AppendUnsigned(message, sizeof(message), &length, distance_tenths / 10U);
+                        AppendChar(message, sizeof(message), &length, '.');
+                        AppendUnsigned(message, sizeof(message), &length, distance_tenths % 10U);
+                        AppendText(message, sizeof(message), &length, " cm ECHO:");
+                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
+                        AppendText(message, sizeof(message), &length, " us");
+                    }
+                    else
+                    {
+                        AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
+                        AppendText(message, sizeof(message), &length, "---.-cm fuera de rango ECHO:");
+                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
+                        AppendText(message, sizeof(message), &length, " us");
+                    }
                 }
                 else
                 {
                     AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
-                }
-
-                AppendChar(message, sizeof(message), &length, ' ');
-                AppendText(message, sizeof(message), &length, line2);
-                if (latest_sonar_result == kHcsr04_I2cError)
-                {
-                    AppendText(message, sizeof(message), &length,
-                               sonar_i2c_status == kStatus_LPI2C_Nak ? " I2C 0x57 sin ACK" : " I2C 0x57 error ");
-                    if (sonar_i2c_status != kStatus_LPI2C_Nak)
-                    {
-                        AppendUnsigned(message, sizeof(message), &length, (uint32_t)sonar_i2c_status);
-                    }
-                }
-                else if (latest_sonar_result == kHcsr04_Distance && !valid_distance)
-                {
-                    AppendText(message, sizeof(message), &length, " fuera de rango: ");
-                    AppendUnsigned(message, sizeof(message), &length, latest_distance_mm);
-                    AppendText(message, sizeof(message), &length, " mm");
+                    AppendText(message, sizeof(message), &length, "---.-cm ECHO:--- us sin eco");
                 }
                 AppendText(message, sizeof(message), &length, "\r\n");
 
@@ -215,4 +226,8 @@ int main(void)
         }
     }
 }
+
+
+
+
 

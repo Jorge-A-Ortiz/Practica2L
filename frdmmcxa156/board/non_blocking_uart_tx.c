@@ -5,7 +5,7 @@
 #include "fsl_common.h"
 #include "fsl_lpuart.h"
 
-#define UART_TX_RING_SIZE 256U
+#define UART_TX_RING_SIZE 1024U
 #define UART_TX_RING_MASK (UART_TX_RING_SIZE - 1U)
 
 static uint8_t s_txRing[UART_TX_RING_SIZE];
