@@ -13,6 +13,7 @@ package_id: MCXA156VLL
 mcu_data: ksdk2_0
 processor_version: 26.06.20
 pin_labels:
+- {pin_num: '58', pin_signal: P3_17/LPUART4_CTS_B/CT_INP9/FLEXIO0_D25/PWM1_B0, label: HC_SR04_TRIG, identifier: HC_SR04_TRIG}
 - {pin_num: '63', pin_signal: P3_12/LPUART2_RTS_B/LPUART3_TXD/CT1_MAT2/PWM0_X0/FLEXIO0_D20/PWM1_A2, label: LED_RED, identifier: LED_RED}
 - {pin_num: '99', pin_signal: P1_6/TRIG_IN2/LPSPI0_PCS1/LPUART2_RTS_B/CT_INP6/CT4_MAT0/FLEXIO0_D14, label: HC_SR04_ECHO, identifier: HC_SR04_ECHO}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
@@ -46,6 +47,7 @@ BOARD_InitPins:
     open_drain: disable, drive_strength: low, pull_select: down, pull_enable: disable, input_buffer: enable, invert_input: normal}
   - {pin_num: '78', peripheral: LPUART0, signal: RX, pin_signal: P0_2/TDO/SWO/LPUART0_RXD/LPSPI0_SCK/CT0_MAT0/UTICK_CAP0/FLEXIO0_D2, pull_select: up, pull_enable: enable}
   - {pin_num: '79', peripheral: LPUART0, signal: TX, pin_signal: P0_3/TDI/LPUART0_TXD/LPSPI0_SDO/CT0_MAT1/UTICK_CAP1/FLEXIO0_D3/CMP0_OUT}
+  - {pin_num: '58', peripheral: GPIO3, signal: 'GPIO, 17', pin_signal: P3_17/LPUART4_CTS_B/CT_INP9/FLEXIO0_D25/PWM1_B0, direction: OUTPUT, gpio_init_state: 'false'}
   - {pin_num: '99', peripheral: CTIMER1, signal: 'CAPTURE, 0', pin_signal: P1_6/TRIG_IN2/LPSPI0_PCS1/LPUART2_RTS_B/CT_INP6/CT4_MAT0/FLEXIO0_D14, pull_enable: disable,
     input_buffer: enable}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
@@ -110,6 +112,14 @@ void BOARD_InitPins(void)
 
                      /* Input Buffer Enable: Enables. */
                      | PORT_PCR_IBE(PCR_IBE_ibe1));
+
+    /* Keep TRIG low until the ranging driver requests a measurement. */
+    const gpio_pin_config_t trig_output = {
+        .pinDirection = kGPIO_DigitalOutput,
+        .outputLogic = 0U,
+    };
+    GPIO_PinInit(BOARD_INITPINS_HC_SR04_TRIG_GPIO, BOARD_INITPINS_HC_SR04_TRIG_PIN, &trig_output);
+    PORT_SetPinMux(BOARD_INITPINS_HC_SR04_TRIG_PORT, BOARD_INITPINS_HC_SR04_TRIG_PIN, kPORT_MuxAlt0);
 
     /* PORT1_6 (pin 99) is configured as CT_INP6 */
     PORT_SetPinMux(BOARD_INITPINS_HC_SR04_ECHO_PORT, BOARD_INITPINS_HC_SR04_ECHO_PIN, kPORT_MuxAlt4);

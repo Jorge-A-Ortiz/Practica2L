@@ -45,6 +45,11 @@ void BOARD_InitBootPins(void);
 #define BOARD_INITPINS_LED_RED_PIN_MASK (1U << 12U)      /*!<@brief PORT pin mask */
                                                          /* @} */
 
+/* HC-SR04 TRIG on J1-5 (P3_17). */
+#define BOARD_INITPINS_HC_SR04_TRIG_GPIO GPIO3
+#define BOARD_INITPINS_HC_SR04_TRIG_PORT PORT3
+#define BOARD_INITPINS_HC_SR04_TRIG_PIN 17U
+
 /*! @name PORT1_6 (number 99), HC_SR04_ECHO
   @{ */
 

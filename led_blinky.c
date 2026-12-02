@@ -7,10 +7,7 @@
 
 #include "board.h"
 #include "app.h"
-#include "fsl_ctimer.h"
-#include "fsl_debug_console.h"
-#include "fsl_port.h"
-#include "fsl_reset.h"
+#include "peripherals.h"
 #include "keypad.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
@@ -38,28 +35,12 @@ void SysTick_Handler(void)
     GPIO_PortToggle(BOARD_LED_GPIO, 1u << BOARD_LED_GPIO_PIN);
 }
 
-void CTIMER0_IRQHandler(void)
+void CTIMER0_TimebaseCB(uint32_t flags)
 {
-    CTIMER_ClearStatusFlags(CTIMER0, kCTIMER_Match0Flag);
-    ++s_tick_ms;
-    SDK_ISR_EXIT_BARRIER;
-}
-
-static void InitMillisecondTick(void)
-{
-    ctimer_config_t config;
-    const ctimer_match_config_t match = {
-        .matchValue = BOARD_BOOTCLOCKFRO12M_CORE_CLOCK / 1000U,
-        .enableCounterReset = true,
-        .enableInterrupt = true,
-    };
-
-    CLOCK_AttachClk(kFRO12M_to_CTIMER0);
-    CLOCK_SetClockDiv(kCLOCK_DivCTIMER0, 1U);
-    CTIMER_GetDefaultConfig(&config);
-    CTIMER_Init(CTIMER0, &config);
-    CTIMER_SetupMatch(CTIMER0, kCTIMER_Match_0, &match);
-    CTIMER_StartTimer(CTIMER0);
+    if ((flags & kCTIMER_Match0Flag) != 0U)
+    {
+        ++s_tick_ms;
+    }
 }
 
 /*!
@@ -73,7 +54,7 @@ int main(void)
         while (1) { }
     }
     Keypad_Init();
-    InitMillisecondTick();
+    CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
     (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
     const status_t lcd_status = LCD_Init();
