@@ -13,6 +13,7 @@
 #include "fsl_ctimer.h"
 #include "fsl_clock.h"
 #include "fsl_lpi2c.h"
+#include "fsl_lpadc.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -40,14 +41,47 @@ extern "C" {
 /* Definition of peripheral ID */
 #define LPI2C0_PERIPHERAL LPI2C0
 /* Definition of clock source */
-#define LPI2C_SENSOR_CLOCK_FREQ 12000000UL
+#define LPI2C0_CLOCK_FREQ 12000000UL
+/* Transfer buffer size */
+#define LPI2C0_MASTER_BUFFER_SIZE 1
+/* Definition of follower address */
+#define LPI2C0_MASTER_SLAVE_ADDRESS 0
+/* BOARD_InitPeripherals defines for LPI2C3 */
+/* Definition of peripheral ID */
 #define LPI2C3_PERIPHERAL LPI2C3
+/* Definition of clock source */
+#define LPI2C3_CLOCK_FREQ 12000000UL
+/* Transfer buffer size */
+#define LPI2C3_MASTER_BUFFER_SIZE 1
+/* Definition of follower address */
+#define LPI2C3_MASTER_SLAVE_ADDRESS 0
+/* Alias for ADC1 peripheral */
+#define ADC1_PERIPHERAL ADC1
+/* ADC1 interrupt vector ID (number). */
+#define ADC1_IRQN ADC1_IRQn
+/* ADC1 interrupt vector priority. */
+#define ADC1_IRQ_PRIORITY 3
+/* ADC1 interrupt handler identifier. */
+#define ADC1_IRQHANDLER ADC1_IRQHandler
+/* Trigger 0 - ADC1_1 */
+#define ADC1_ADC1_1 0U
 
 /***********************************************************************************************************************
  * Global variables
  **********************************************************************************************************************/
 extern const ctimer_config_t CTIMER0_config;
 extern const ctimer_match_config_t CTIMER0_Match_0_config;
+extern const lpi2c_master_config_t LPI2C0_masterConfig;
+extern lpi2c_master_transfer_t LPI2C0_masterTransfer;
+extern uint8_t LPI2C0_masterBuffer[LPI2C0_MASTER_BUFFER_SIZE];
+extern lpi2c_master_handle_t LPI2C0_masterHandle;
+extern const lpi2c_master_config_t LPI2C3_masterConfig;
+extern lpi2c_master_transfer_t LPI2C3_masterTransfer;
+extern uint8_t LPI2C3_masterBuffer[LPI2C3_MASTER_BUFFER_SIZE];
+extern lpi2c_master_handle_t LPI2C3_masterHandle;
+extern const lpadc_config_t ADC1_config;
+extern lpadc_conv_command_config_t ADC1_commandsConfig[1];
+extern lpadc_conv_trigger_config_t ADC1_triggersConfig[1];
 
 /***********************************************************************************************************************
  * Callback functions
@@ -61,7 +95,6 @@ extern ctimer_callback_t CTIMER0_callback[];
  **********************************************************************************************************************/
 
 void BOARD_InitPeripherals(void);
-status_t BOARD_SensorI2cTransfer(LPI2C_Type *base, lpi2c_master_transfer_t *transfer);
 
 /***********************************************************************************************************************
  * BOARD_InitBootPeripherals function

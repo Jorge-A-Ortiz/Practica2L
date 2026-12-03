@@ -48,6 +48,7 @@ BOARD_InitPins:
   - {pin_num: '83', peripheral: LPI2C0, signal: SDA, pin_signal: P0_16/LPI2C0_SDA/LPSPI0_PCS2/CT0_MAT0/UTICK_CAP2/FLEXIO0_D0, open_drain: enable}
   - {pin_num: '51', peripheral: LPI2C3, signal: SDA, pin_signal: P3_28/TRIG_IN11/LPI2C3_SDA/LPUART4_RXD/CT_INP12/CT3_MAT2/FLEXIO0_D28, open_drain: disable, input_buffer: enable}
   - {pin_num: '52', peripheral: LPI2C3, signal: SCL, pin_signal: P3_27/TRIG_OUT7/LPI2C3_SCL/LPUART4_TXD/CT_INP13/CT3_MAT1/FLEXIO0_D27, open_drain: disable, input_buffer: enable}
+  - {pin_num: '3', peripheral: ADC1, signal: 'A, 8', pin_signal: P1_10/LPUART1_RTS_B/LPI2C2_SDAS/CT2_MAT0/FLEXIO0_D18}
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS ***********
  */
 /* clang-format on */
@@ -62,6 +63,8 @@ void BOARD_InitPins(void)
 {
     /* PORT0: Peripheral clock is enabled */
     CLOCK_EnableClock(kCLOCK_GatePORT0);
+    /* PORT1: Peripheral clock is enabled */
+    CLOCK_EnableClock(kCLOCK_GatePORT1);
     /* PORT3: Peripheral clock is enabled */
     CLOCK_EnableClock(kCLOCK_GatePORT3);
     /* GPIO3: Peripheral clock is enabled */
@@ -72,10 +75,16 @@ void BOARD_InitPins(void)
     RESET_ReleasePeripheralReset(kPORT0_RST_SHIFT_RSTn);
     /* LPUART0 peripheral is released from reset */
     RESET_ReleasePeripheralReset(kLPUART0_RST_SHIFT_RSTn);
+    /* ADC1 peripheral is released from reset */
+    RESET_ReleasePeripheralReset(kADC1_RST_SHIFT_RSTn);
+    /* PORT1 peripheral is released from reset */
+    RESET_ReleasePeripheralReset(kPORT1_RST_SHIFT_RSTn);
     /* GPIO3 peripheral is released from reset */
     RESET_ReleasePeripheralReset(kGPIO3_RST_SHIFT_RSTn);
     /* PORT3 peripheral is released from reset */
     RESET_ReleasePeripheralReset(kPORT3_RST_SHIFT_RSTn);
+    /* LPI2C3 peripheral is released from reset */
+    RESET_ReleasePeripheralReset(kLPI2C3_RST_SHIFT_RSTn);
 
     /* PORT0_16 (pin 83) is configured as LPI2C0_SDA */
     PORT_SetPinMux(PORT0, 16U, kPORT_MuxAlt2);
@@ -103,15 +112,6 @@ void BOARD_InitPins(void)
                       /* Input Buffer Enable: Enables. */
                       | PORT_PCR_IBE(PCR_IBE_ibe1));
 
-    /* LPI2C3 provides open-drain signaling on J5-6 (SDA) and J5-5 (SCL). */
-    const port_pin_config_t lcd_sonar_i2c_pins = {
-        .mux = kPORT_MuxAlt2,
-        .openDrainEnable = kPORT_OpenDrainDisable,
-        .inputBuffer = kPORT_InputBufferEnable,
-    };
-    PORT_SetPinConfig(PORT3, 27U, &lcd_sonar_i2c_pins);
-    PORT_SetPinConfig(PORT3, 28U, &lcd_sonar_i2c_pins);
-
     /* PORT0_2 (pin 78) is configured as LPUART0_RXD */
     PORT_SetPinMux(PORT0, 2U, kPORT_MuxAlt2);
 
@@ -138,6 +138,16 @@ void BOARD_InitPins(void)
                      /* Input Buffer Enable: Enables. */
                      | PORT_PCR_IBE(PCR_IBE_ibe1));
 
+    /* PORT1_10 (pin 3) is configured as ADC1_A8 */
+    PORT_SetPinMux(PORT1, 10U, kPORT_MuxAlt0);
+
+    PORT1->PCR[10] = ((PORT1->PCR[10] &
+                       /* Mask bits to zero which are setting */
+                       (~(PORT_PCR_IBE_MASK)))
+
+                      /* Input Buffer Enable: Disables. */
+                      | PORT_PCR_IBE(PCR_IBE_ibe0));
+
     const port_pin_config_t LED_RED = {/* Internal pull-up/down resistor is disabled */
                                        .pullSelect = kPORT_PullDisable,
                                        /* Low internal pull resistor value is selected. */
@@ -162,6 +172,32 @@ void BOARD_InitPins(void)
                                        .lockRegister = kPORT_UnlockRegister};
     /* PORT3_12 (pin 63) is configured as P3_12 */
     PORT_SetPinConfig(BOARD_INITPINS_LED_RED_PORT, BOARD_INITPINS_LED_RED_PIN, &LED_RED);
+
+    PORT3->PCR[27] = ((PORT3->PCR[27] &
+                       /* Mask bits to zero which are setting */
+                       (~(PORT_PCR_ODE_MASK | PORT_PCR_MUX_MASK | PORT_PCR_IBE_MASK)))
+
+                      /* Open Drain Enable: Disables. */
+                      | PORT_PCR_ODE(PCR_ODE_ode0)
+
+                      /* Pin Multiplex Control: PORT3_27 (pin 52) is configured as LPI2C3_SCL. */
+                      | PORT_PCR_MUX(PORT3_PCR27_MUX_mux10)
+
+                      /* Input Buffer Enable: Enables. */
+                      | PORT_PCR_IBE(PCR_IBE_ibe1));
+
+    PORT3->PCR[28] = ((PORT3->PCR[28] &
+                       /* Mask bits to zero which are setting */
+                       (~(PORT_PCR_ODE_MASK | PORT_PCR_MUX_MASK | PORT_PCR_IBE_MASK)))
+
+                      /* Open Drain Enable: Disables. */
+                      | PORT_PCR_ODE(PCR_ODE_ode0)
+
+                      /* Pin Multiplex Control: PORT3_28 (pin 51) is configured as LPI2C3_SDA. */
+                      | PORT_PCR_MUX(PORT3_PCR28_MUX_mux10)
+
+                      /* Input Buffer Enable: Enables. */
+                      | PORT_PCR_IBE(PCR_IBE_ibe1));
 
     gpio_pin_config_t LED_RED_config = {
         .pinDirection = kGPIO_DigitalOutput,

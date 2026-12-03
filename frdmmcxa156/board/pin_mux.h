@@ -25,10 +25,14 @@ extern "C" {
  */
 void BOARD_InitBootPins(void);
 
-#define PCR_IBE_ibe1 0x01u /*!<@brief Input Buffer Enable: Enables */
-#define PCR_ODE_ode1 0x01u /*!<@brief Open Drain Enable: Enables */
-#define PCR_PE_pe1 0x01u   /*!<@brief Pull Enable: Enables */
-#define PCR_PS_ps1 0x01u   /*!<@brief Pull Select: Enables internal pullup resistor */
+#define PCR_IBE_ibe0 0x00u          /*!<@brief Input Buffer Enable: Disables */
+#define PCR_IBE_ibe1 0x01u          /*!<@brief Input Buffer Enable: Enables */
+#define PCR_ODE_ode0 0x00u          /*!<@brief Open Drain Enable: Disables */
+#define PCR_ODE_ode1 0x01u          /*!<@brief Open Drain Enable: Enables */
+#define PCR_PE_pe1 0x01u            /*!<@brief Pull Enable: Enables */
+#define PCR_PS_ps1 0x01u            /*!<@brief Pull Select: Enables internal pullup resistor */
+#define PORT3_PCR27_MUX_mux10 0x02u /*!<@brief Pin Multiplex Control: Alternative 2 (chip-specific) */
+#define PORT3_PCR28_MUX_mux10 0x02u /*!<@brief Pin Multiplex Control: Alternative 2 (chip-specific) */
 
 /*! @name PORT3_12 (number 63), LED_RED
   @{ */

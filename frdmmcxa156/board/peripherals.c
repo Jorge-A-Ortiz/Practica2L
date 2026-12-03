@@ -70,6 +70,7 @@ instance:
   - nvic:
     - interrupt_table:
       - 0: []
+      - 1: []
     - interrupts: []
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
@@ -173,7 +174,7 @@ instance:
       - pinConfig: 'kLPI2C_2PinOpenDrain'
       - baudRate_Hz: '100000'
       - busIdleTimeout_ns: '0'
-      - pinLowTimeout_ns: '1000000'
+      - pinLowTimeout_ns: '0'
       - sdaGlitchFilterWidth_ns: '0'
       - sclGlitchFilterWidth_ns: '0'
       - hostRequest:
@@ -182,7 +183,7 @@ instance:
         - polarity: 'kLPI2C_HostRequestPinActiveHigh'
       - edmaRequestSources: ''
     - transfer:
-      - blocking: 'true'
+      - blocking: 'false'
       - enable_custom_handle: 'false'
       - callback:
         - name: ''
@@ -198,6 +199,43 @@ instance:
     - quick_selection: 'qs_master_transfer'
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
+const lpi2c_master_config_t LPI2C0_masterConfig = {
+  .enableMaster = true,
+  .enableDoze = true,
+  .debugEnable = false,
+  .ignoreAck = false,
+  .pinConfig = kLPI2C_2PinOpenDrain,
+  .baudRate_Hz = 100000UL,
+  .busIdleTimeout_ns = 0UL,
+  .pinLowTimeout_ns = 0UL,
+  .sdaGlitchFilterWidth_ns = 0U,
+  .sclGlitchFilterWidth_ns = 0U,
+  .hostRequest = {
+    .enable = false,
+    .source = kLPI2C_HostRequestExternalPin,
+    .polarity = kLPI2C_HostRequestPinActiveHigh
+  }
+};
+lpi2c_master_transfer_t LPI2C0_masterTransfer = {
+  .flags = kLPI2C_TransferDefaultFlag,
+  .slaveAddress = 0,
+  .direction = kLPI2C_Write,
+  .subaddress = 0,
+  .subaddressSize = 1,
+  .data = LPI2C0_masterBuffer,
+  .dataSize = 1
+};
+lpi2c_master_handle_t LPI2C0_masterHandle;
+uint8_t LPI2C0_masterBuffer[LPI2C0_MASTER_BUFFER_SIZE];
+
+static void LPI2C0_init(void) {
+  LPI2C_MasterInit(LPI2C0_PERIPHERAL, &LPI2C0_masterConfig, LPI2C0_CLOCK_FREQ);
+  LPI2C_MasterTransferCreateHandle(LPI2C0_PERIPHERAL, &LPI2C0_masterHandle, NULL, NULL);
+}
+
+/***********************************************************************************************************************
+ * LPI2C3 initialization code
+ **********************************************************************************************************************/
 /* clang-format off */
 /* TEXT BELOW IS USED AS SETTING FOR TOOLS *************************************
 instance:
@@ -223,7 +261,7 @@ instance:
       - pinConfig: 'kLPI2C_2PinOpenDrain'
       - baudRate_Hz: '100000'
       - busIdleTimeout_ns: '0'
-      - pinLowTimeout_ns: '2000000'
+      - pinLowTimeout_ns: '0'
       - sdaGlitchFilterWidth_ns: '0'
       - sclGlitchFilterWidth_ns: '0'
       - hostRequest:
@@ -232,7 +270,7 @@ instance:
         - polarity: 'kLPI2C_HostRequestPinActiveHigh'
       - edmaRequestSources: ''
     - transfer:
-      - blocking: 'true'
+      - blocking: 'false'
       - enable_custom_handle: 'false'
       - callback:
         - name: ''
@@ -248,7 +286,7 @@ instance:
     - quick_selection: 'qs_master_transfer'
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
-static const lpi2c_master_config_t s_sensorI2cConfig = {
+const lpi2c_master_config_t LPI2C3_masterConfig = {
   .enableMaster = true,
   .enableDoze = true,
   .debugEnable = false,
@@ -256,7 +294,7 @@ static const lpi2c_master_config_t s_sensorI2cConfig = {
   .pinConfig = kLPI2C_2PinOpenDrain,
   .baudRate_Hz = 100000UL,
   .busIdleTimeout_ns = 0UL,
-  .pinLowTimeout_ns = 1000000UL,
+  .pinLowTimeout_ns = 0UL,
   .sdaGlitchFilterWidth_ns = 0U,
   .sclGlitchFilterWidth_ns = 0U,
   .hostRequest = {
@@ -265,25 +303,142 @@ static const lpi2c_master_config_t s_sensorI2cConfig = {
     .polarity = kLPI2C_HostRequestPinActiveHigh
   }
 };
-static void SensorI2c_Init(LPI2C_Type *base)
-{
-    lpi2c_master_config_t config = s_sensorI2cConfig;
-    if (base == LPI2C3_PERIPHERAL)
-    {
-        config.pinLowTimeout_ns = 2000000U;
-    }
-    LPI2C_MasterInit(base, &config, LPI2C_SENSOR_CLOCK_FREQ);
+lpi2c_master_transfer_t LPI2C3_masterTransfer = {
+  .flags = kLPI2C_TransferDefaultFlag,
+  .slaveAddress = 0,
+  .direction = kLPI2C_Write,
+  .subaddress = 0,
+  .subaddressSize = 1,
+  .data = LPI2C3_masterBuffer,
+  .dataSize = 1
+};
+lpi2c_master_handle_t LPI2C3_masterHandle;
+uint8_t LPI2C3_masterBuffer[LPI2C3_MASTER_BUFFER_SIZE];
+
+static void LPI2C3_init(void) {
+  LPI2C_MasterInit(LPI2C3_PERIPHERAL, &LPI2C3_masterConfig, LPI2C3_CLOCK_FREQ);
+  LPI2C_MasterTransferCreateHandle(LPI2C3_PERIPHERAL, &LPI2C3_masterHandle, NULL, NULL);
 }
 
-status_t BOARD_SensorI2cTransfer(LPI2C_Type *base, lpi2c_master_transfer_t *transfer)
-{
-    const status_t status = LPI2C_MasterTransferBlocking(base, transfer);
-    if (status != kStatus_Success)
-    {
-        /* Reset only the controller whose transaction failed. */
-        SensorI2c_Init(base);
-    }
-    return status;
+/***********************************************************************************************************************
+ * ADC1 initialization code
+ **********************************************************************************************************************/
+/* clang-format off */
+/* TEXT BELOW IS USED AS SETTING FOR TOOLS *************************************
+instance:
+- name: 'ADC1'
+- type: 'lpadc'
+- mode: 'LPADC'
+- custom_name_enabled: 'false'
+- type_id: 'lpadc_2.8.1'
+- functional_group: 'BOARD_InitPeripherals'
+- peripheral: 'ADC1'
+- config_sets:
+  - fsl_lpadc:
+    - lpadcConfig:
+      - clockSource: 'AsynchronousFunctionClock'
+      - clockSourceFreq: 'ClocksTool_DefaultInit'
+      - enableJustifiedLeft: 'false'
+      - enableInDozeMode: 'true'
+      - conversionAverageMode: 'kLPADC_ConversionAverage1'
+      - offsetCalibration: 'no'
+      - autoCalibrate: 'true'
+      - enableAnalogPreliminary: 'false'
+      - powerUpDelay: '0x80'
+      - referenceVoltageSource: 'kLPADC_ReferenceVoltageAlt1'
+      - powerLevelMode: 'kLPADC_PowerLevelAlt1'
+      - triggerPriorityPolicy: 'kLPADC_ConvPreemptImmediatelyNotAutoResumed'
+      - enableConvPause: 'false'
+      - convPauseDelay: '0'
+      - FIFOWatermark: '0'
+      - FIFOWatermarkDMA: 'false'
+    - lpadcConvCommandConfig:
+      - 0:
+        - user_commandId: ''
+        - commandId: '1'
+        - chainedNextCommandNumber: '0'
+        - sampleChannelMode: 'kLPADC_SampleChannelSingleEndSideA'
+        - channelNumber: 'A.8'
+        - enableAutoChannelIncrement: 'false'
+        - loopCount: '0'
+        - hardwareAverageMode: 'kLPADC_HardwareAverageCount8'
+        - sampleTimeMode: 'kLPADC_SampleTimeADCK3'
+        - hardwareCompareMode: 'kLPADC_HardwareCompareDisabled'
+        - hardwareCompareValueHigh: '0'
+        - hardwareCompareValueLow: '0'
+        - conversionResoultuionMode: 'kLPADC_ConversionResolutionStandard'
+        - enableWaitTrigger: 'false'
+    - lpadcConvTriggerConfig:
+      - 0:
+        - user_triggerId: 'ADC1_1'
+        - triggerId: '0'
+        - targetCommandId: '1'
+        - delayPower: '0'
+        - priority: 'false'
+        - enableHardwareTrigger: 'false'
+    - IRQ_cfg:
+      - interrupt_type: 'kLPADC_Trigger0CompletionInterruptEnable'
+      - enable_irq: 'true'
+      - adc_interrupt:
+        - IRQn: 'ADC1_IRQn'
+        - enable_interrrupt: 'enabled'
+        - enable_priority: 'true'
+        - priority: '3'
+        - enable_custom_name: 'false'
+ * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
+/* clang-format on */
+const lpadc_config_t ADC1_config = {
+  .enableInDozeMode = true,
+  .conversionAverageMode = kLPADC_ConversionAverage1,
+  .enableAnalogPreliminary = false,
+  .powerUpDelay = 0x80UL,
+  .referenceVoltageSource = kLPADC_ReferenceVoltageAlt1,
+  .powerLevelMode = kLPADC_PowerLevelAlt1,
+  .triggerPriorityPolicy = kLPADC_ConvPreemptImmediatelyNotAutoResumed,
+  .enableConvPause = false,
+  .convPauseDelay = 0UL,
+  .FIFOWatermark = 0UL,
+};
+lpadc_conv_command_config_t ADC1_commandsConfig[1] = {
+  {
+    .sampleChannelMode = kLPADC_SampleChannelSingleEndSideA,
+    .channelNumber = 8U,
+    .chainedNextCommandNumber = 0,
+    .enableAutoChannelIncrement = false,
+    .loopCount = 0UL,
+    .hardwareAverageMode = kLPADC_HardwareAverageCount8,
+    .sampleTimeMode = kLPADC_SampleTimeADCK3,
+    .hardwareCompareMode = kLPADC_HardwareCompareDisabled,
+    .hardwareCompareValueHigh = 0UL,
+    .hardwareCompareValueLow = 0UL,
+    .conversionResolutionMode = kLPADC_ConversionResolutionStandard,
+    .enableWaitTrigger = false
+  }
+};
+lpadc_conv_trigger_config_t ADC1_triggersConfig[1] = {
+  {
+    .targetCommandId = 1,
+    .delayPower = 0UL,
+    .priority = 1,
+    .enableHardwareTrigger = false
+  }
+};
+
+static void ADC1_init(void) {
+  /* Initialize LPADC converter */
+  LPADC_Init(ADC1_PERIPHERAL, &ADC1_config);
+  /* Perform auto calibration */
+  LPADC_DoAutoCalibration(ADC1_PERIPHERAL);
+  /* Configure conversion command 1. */
+  LPADC_SetConvCommandConfig(ADC1_PERIPHERAL, 1, &ADC1_commandsConfig[0]);
+  /* Configure trigger 0. */
+  LPADC_SetConvTriggerConfig(ADC1_PERIPHERAL, ADC1_ADC1_1, &ADC1_triggersConfig[0]);
+  /* Interrupt vector ADC1_IRQn priority settings in the NVIC. */
+  NVIC_SetPriority(ADC1_IRQN, ADC1_IRQ_PRIORITY);
+  /* Enable interrupts from LPADC */
+  LPADC_EnableInterrupts(ADC1_PERIPHERAL, (kLPADC_Trigger0CompletionInterruptEnable));
+  /* Enable interrupt ADC1_IRQN request in the NVIC */
+  EnableIRQ(ADC1_IRQN);
 }
 
 /***********************************************************************************************************************
@@ -293,8 +448,9 @@ void BOARD_InitPeripherals(void)
 {
   /* Initialize components */
   CTIMER0_init();
-  SensorI2c_Init(LPI2C0_PERIPHERAL);
-  SensorI2c_Init(LPI2C3_PERIPHERAL);
+  LPI2C0_init();
+  LPI2C3_init();
+  ADC1_init();
 }
 
 /***********************************************************************************************************************
