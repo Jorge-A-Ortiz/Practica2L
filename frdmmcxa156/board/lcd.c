@@ -12,14 +12,21 @@
 #define LCD_E  0x04U
 #define LCD_BL 0x08U
 #define LCD_COLS 16U
-#define LCD_FRAME_BYTES (2U * (LCD_COLS + 1U))
+#define LCD_CELLS (2U * LCD_COLS)
 
 static uint8_t s_address = 0x27U;
 static bool s_ready;
 static lpi2c_master_handle_t s_handle;
-static uint8_t s_frame[LCD_FRAME_BYTES];
-static uint8_t s_payload[6];
-static size_t s_index = LCD_FRAME_BYTES;
+/* Desired text is replaceable; the shadow is confirmed by the I2C callback.
+ * The in-flight byte and payload must remain unchanged until completion. */
+static uint8_t s_desired[LCD_CELLS];
+static uint8_t s_displayed[LCD_CELLS];
+static uint8_t s_payload[12];
+static size_t s_next_cell;
+static size_t s_active_cell;
+static uint8_t s_active_value;
+static bool s_completion_pending;
+static status_t s_update_error = kStatus_Success;
 static volatile bool s_in_flight;
 static volatile status_t s_transfer_status = kStatus_Success;
 
@@ -96,6 +103,14 @@ static void LCD_Complete(LPI2C_Type *base, lpi2c_master_handle_t *handle,
     s_in_flight = false;
 }
 
+static void LCD_CopyLine(uint8_t *dest, const char *text)
+{
+    for (size_t i = 0U; i < LCD_COLS; ++i)
+    {
+        dest[i] = (*text != '\0') ? (uint8_t)*text++ : (uint8_t)' ';
+    }
+}
+
 status_t LCD_Init(void)
 {
     s_ready = false;
@@ -158,64 +173,100 @@ status_t LCD_Init(void)
 
     /* Future display updates use interrupts rather than blocking delays. */
     LPI2C_MasterTransferCreateHandle(LPI2C3_PERIPHERAL, &s_handle, LCD_Complete, NULL);
-    s_index = LCD_FRAME_BYTES;
+    /* Clear at startup left spaces after the two welcome strings. */
+    LCD_CopyLine(s_displayed, "SonarStep");
+    LCD_CopyLine(&s_displayed[LCD_COLS], "Modo: MANUAL");
+    LCD_CopyLine(s_desired, "SonarStep");
+    LCD_CopyLine(&s_desired[LCD_COLS], "Modo: MANUAL");
+    s_next_cell = 0U;
+    s_completion_pending = false;
+    s_update_error = kStatus_Success;
     s_transfer_status = kStatus_Success;
     s_in_flight = false;
     s_ready = true;
     return kStatus_Success;
 }
 
-static void LCD_CopyLine(uint8_t *dest, const char *text)
-{
-    for (size_t i = 0U; i < LCD_COLS; ++i)
-    {
-        dest[i] = (*text != '\0') ? (uint8_t)*text++ : (uint8_t)' ';
-    }
-}
-
+/* Main-loop only: each request replaces the desired text, even during I2C. */
 status_t LCD_QueueLines(const char *line1, const char *line2)
 {
     if (!s_ready || line1 == NULL || line2 == NULL)
     {
         return kStatus_Fail;
     }
-    if (s_in_flight || s_index < LCD_FRAME_BYTES)
+    LCD_CopyLine(s_desired, line1);
+    LCD_CopyLine(&s_desired[LCD_COLS], line2);
+    return s_update_error;
+}
+
+static bool LCD_HasChanges(void)
+{
+    for (size_t i = 0U; i < LCD_CELLS; ++i)
     {
-        return kStatus_LPI2C_Busy;
+        if (s_desired[i] != s_displayed[i])
+        {
+            return true;
+        }
     }
-    s_frame[0] = 0x80U;
-    LCD_CopyLine(&s_frame[1], line1);
-    s_frame[LCD_COLS + 1U] = 0xC0U;
-    LCD_CopyLine(&s_frame[LCD_COLS + 2U], line2);
-    s_transfer_status = kStatus_Success;
-    s_index = 0U;
-    return kStatus_Success;
+    return false;
 }
 
 void LCD_Poll(void)
 {
-    if (!s_ready || s_in_flight || s_index >= LCD_FRAME_BYTES)
+    if (!s_ready || s_in_flight || s_update_error != kStatus_Success)
     {
         return;
     }
-    if (s_transfer_status != kStatus_Success)
+
+    if (s_completion_pending)
     {
-        s_index = LCD_FRAME_BYTES;
+        s_completion_pending = false;
+        if (s_transfer_status != kStatus_Success)
+        {
+            /* A partial HD44780 write may lose nibble synchronization.
+             * Stop rather than treat unconfirmed characters as displayed.
+             * A fresh LCD_Init is required after a failed transaction. */
+            s_update_error = s_transfer_status;
+            return;
+        }
+        s_displayed[s_active_cell] = s_active_value;
+        s_next_cell = (s_active_cell + 1U) % LCD_CELLS;
+    }
+
+    /* Round-robin search avoids starving either line. No transfer at all
+     * for identical text; no clear-display or display-off commands here. */
+    for (size_t offset = 0U; offset < LCD_CELLS; ++offset)
+    {
+        const size_t cell = (s_next_cell + offset) % LCD_CELLS;
+        if (s_desired[cell] == s_displayed[cell])
+        {
+            continue;
+        }
+        const uint8_t address = (uint8_t)((cell < LCD_COLS ? 0x80U : 0xC0U) +
+                                          (cell % LCD_COLS));
+        s_active_cell = cell;
+        s_active_value = s_desired[cell];
+        /* Address and character in one asynchronous transaction so the
+         * ultrasonic sensor can use LPI2C3 between LCD transactions. */
+        LCD_Encode(address, 0U, &s_payload[0]);
+        LCD_Encode(s_active_value, LCD_RS, &s_payload[6]);
+        lpi2c_master_transfer_t transfer = LCD_TransferConfig(s_payload, sizeof(s_payload));
+        s_completion_pending = true;
+        s_in_flight = true;
+        const status_t result = LPI2C_MasterTransferNonBlocking(LPI2C3_PERIPHERAL, &s_handle, &transfer);
+        if (result != kStatus_Success)
+        {
+            s_in_flight = false;
+            s_completion_pending = false;
+            /* If the hardware was busy, retain desired text and try again
+             * on the next tick. Other errors need explicit reinitialization. */
+            if (result != kStatus_LPI2C_Busy)
+            {
+                s_update_error = result;
+            }
+        }
         return;
     }
-    const uint8_t rs = (s_index == 0U || s_index == LCD_COLS + 1U) ? 0U : LCD_RS;
-    LCD_Encode(s_frame[s_index], rs, s_payload);
-    lpi2c_master_transfer_t transfer = LCD_TransferConfig(s_payload, sizeof(s_payload));
-    s_in_flight = true;
-    const status_t result = LPI2C_MasterTransferNonBlocking(LPI2C3_PERIPHERAL, &s_handle, &transfer);
-    if (result != kStatus_Success)
-    {
-        s_transfer_status = result;
-        s_in_flight = false;
-        s_index = LCD_FRAME_BYTES;
-        return;
-    }
-    ++s_index;
 }
 
 bool LCD_IsTransferInFlight(void)
@@ -229,9 +280,13 @@ status_t LCD_GetUpdateStatus(void)
     {
         return kStatus_Fail;
     }
-    if (s_in_flight || s_index < LCD_FRAME_BYTES)
+    if (s_update_error != kStatus_Success)
+    {
+        return s_update_error;
+    }
+    if (s_in_flight || s_completion_pending || LCD_HasChanges())
     {
         return kStatus_LPI2C_Busy;
     }
-    return s_transfer_status;
+    return kStatus_Success;
 }
