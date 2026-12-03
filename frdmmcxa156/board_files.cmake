@@ -34,6 +34,8 @@ mcux_add_source(
             board/hcsr04.h
             board/p3t1755.c
             board/p3t1755.h
+            board/stepper.c
+            board/stepper.h
 )
 
 mcux_add_include(

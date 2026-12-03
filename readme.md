@@ -31,7 +31,7 @@ Desconectar la alimentación antes de cambiar el cableado. Compartir GND entre l
 | LCD SCL | P3_27 | J5-5 (SCL) | LPI2C3 | Reloj I2C mediante adaptación de nivel |
 | LCD VCC / GND | No aplica | J5-7 (5V0) / J5-8 (GND) | Alimentación | 5 V si el módulo es de 5 V; tierra común |
 | HC-SR04 multimodo SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Dirección de 7 bits `0x57`, bus compartido con el LCD |
-| Fases del 28BYJ-48                | Por asignar   | Por asignar           | GPIO, pasos por timer | 4 salidas hacia ULN2003                                  |
+| Motor IN1 / IN2 / IN3 / IN4 | P3_16 / P3_15 / P3_14 / P3_13 | J1-7 / J1-9 / J1-11 / J1-13 | GPIO3, tick CTIMER0 | Salidas hacia ULN2003, en bajo al arrancar |
 | Cursor del potenciómetro de 10 kΩ | Por asignar   | Por asignar           | ADC                   | Entrada, extremos a 3.3 V y GND                          |
 | Salida analógica y tono           | Por asignar   | Por asignar           | DAC                   | Salida hacia instrumento, zumbador pasivo o amplificador |
 
@@ -101,6 +101,8 @@ En cada relevo, registrar el **responsable, hash del commit, configuración o ca
 ### Hito 3. Motor y paro de emergencia
 
 **Punto de partida:** medición y base de tiempo operativas, con los pines del motor y SW2 reservados.
+
+La prueba inicial se activa con MOTOR por UART a 115200 baudios. Ejecuta 256 medios pasos por sentido a intervalos de 6 ms y apaga las bobinas al terminar.
 
 1. Conectar el 28BYJ-48 al ULN2003 y comprobar la alimentación de 5 V y la tierra común. Identificar el orden de las cuatro fases y comprobar ambos sentidos a baja velocidad.
 2. Implementar pasos por interrupción de timer y llevar la cuenta de pasos para convertir los objetivos de 0° a 180° en posiciones relativas al arranque. Ajustar y documentar los pasos por vuelta del montaje. Apagar las bobinas cuando termine el movimiento.

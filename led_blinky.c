@@ -11,12 +11,14 @@
 #include "hcsr04.h"
 #include "p3t1755.h"
 #include "keypad.h"
+#include "stepper.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
 #include "non_blocking_uart_tx.h"
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define TELEMETRY_PERIOD_MS 100U
 #define DISTANCE_MIN_MM 20U
@@ -85,12 +87,14 @@ void CTIMER0_TimebaseCB(uint32_t flags)
     if ((flags & kCTIMER_Match0Flag) != 0U)
     {
         ++s_tick_ms;
+        Stepper_Tick();
     }
 }
 
 int main(void)
 {
     BOARD_InitHardware();
+    Stepper_Init();
     if (!non_blocking_uart_init())
     {
         while (1) { }
@@ -119,8 +123,16 @@ int main(void)
     {
         if (non_blocking_gets(received_line))
         {
-            (void)non_blocking_printf(received_line);
-            (void)non_blocking_printf("\r\n");
+            if (strcmp(received_line, "MOTOR") == 0)
+            {
+                const bool started = Stepper_StartTest();
+                (void)non_blocking_printf(started ? "MOTOR: prueba iniciada\r\n" : "MOTOR: prueba en curso\r\n");
+            }
+            else
+            {
+                (void)non_blocking_printf(received_line);
+                (void)non_blocking_printf("\r\n");
+            }
         }
 
         const uint32_t now = s_tick_ms;
