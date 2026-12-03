@@ -18,6 +18,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define TELEMETRY_PERIOD_MS 100U
@@ -77,6 +78,28 @@ static void AppendTemperature(char *buffer, size_t capacity, size_t *length, flo
     AppendText(buffer, capacity, length, "\xC2\xB0\x43");
 }
 
+static void HandleUartCommand(const char *line)
+{
+    if (strncmp(line, "GOTO", 4U) != 0 || (line[4] != ' ' && line[4] != '\0'))
+    {
+        (void)non_blocking_printf("ERR 1\r\n");
+        return;
+    }
+
+    const char *argument = &line[4];
+    char *end;
+    const long degrees = strtol(argument, &end, 10);
+    const bool has_number = end != argument;
+    while (*end == ' ')
+    {
+        ++end;
+    }
+
+    const bool valid = has_number && *end == '\0' && degrees >= 0 &&
+                       degrees <= (long)STEPPER_MAX_ANGLE_DEGREES && Stepper_Goto((uint32_t)degrees);
+    (void)non_blocking_printf(valid ? "OK\r\n" : "ERR 2\r\n");
+}
+
 void SysTick_Handler(void)
 {
     GPIO_PortToggle(BOARD_LED_GPIO, 1u << BOARD_LED_GPIO_PIN);
@@ -123,16 +146,7 @@ int main(void)
     {
         if (non_blocking_gets(received_line))
         {
-            if (strcmp(received_line, "MOTOR") == 0)
-            {
-                const bool started = Stepper_StartTest();
-                (void)non_blocking_printf(started ? "MOTOR: prueba iniciada\r\n" : "MOTOR: prueba en curso\r\n");
-            }
-            else
-            {
-                (void)non_blocking_printf(received_line);
-                (void)non_blocking_printf("\r\n");
-            }
+            HandleUartCommand(received_line);
         }
 
         const uint32_t now = s_tick_ms;

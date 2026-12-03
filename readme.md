@@ -102,8 +102,6 @@ En cada relevo, registrar el **responsable, hash del commit, configuración o ca
 
 **Punto de partida:** medición y base de tiempo operativas, con los pines del motor y SW2 reservados.
 
-La prueba inicial se activa con MOTOR por UART a 115200 baudios. Ejecuta 256 medios pasos por sentido a intervalos de 6 ms y apaga las bobinas al terminar.
-
 1. Conectar el 28BYJ-48 al ULN2003 y comprobar la alimentación de 5 V y la tierra común. Identificar el orden de las cuatro fases y comprobar ambos sentidos a baja velocidad.
 2. Implementar pasos por interrupción de timer y llevar la cuenta de pasos para convertir los objetivos de 0° a 180° en posiciones relativas al arranque. Ajustar y documentar los pasos por vuelta del montaje. Apagar las bobinas cuando termine el movimiento.
 3. Configurar SW2 por flanco. En el momento del paro, desenergizar las bobinas, cancelar el movimiento e impedir que una interrupción de timer pendiente vuelva a activar una fase. Dejar señalizado el motivo para que la aplicación entre en FALLA en el Hito 5.
