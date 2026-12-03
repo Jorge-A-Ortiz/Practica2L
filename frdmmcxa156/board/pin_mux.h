@@ -31,6 +31,7 @@ void BOARD_InitBootPins(void);
 #define PCR_ODE_ode1 0x01u          /*!<@brief Open Drain Enable: Enables */
 #define PCR_PE_pe1 0x01u            /*!<@brief Pull Enable: Enables */
 #define PCR_PS_ps1 0x01u            /*!<@brief Pull Select: Enables internal pullup resistor */
+#define PORT2_PCR2_MUX_mux00 0x00u  /*!<@brief Pin Multiplex Control: Alternative 0 (GPIO) */
 #define PORT3_PCR27_MUX_mux10 0x02u /*!<@brief Pin Multiplex Control: Alternative 2 (chip-specific) */
 #define PORT3_PCR28_MUX_mux10 0x02u /*!<@brief Pin Multiplex Control: Alternative 2 (chip-specific) */
 

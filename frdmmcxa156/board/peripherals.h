@@ -14,6 +14,8 @@
 #include "fsl_clock.h"
 #include "fsl_lpi2c.h"
 #include "fsl_lpadc.h"
+#include "fsl_spc.h"
+#include "fsl_dac.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -65,6 +67,13 @@ extern "C" {
 #define ADC1_IRQHANDLER ADC1_IRQHandler
 /* Trigger 0 - ADC1_1 */
 #define ADC1_ADC1_1 0U
+/* BOARD_InitPeripherals defines for DAC0 */
+/* Definition of peripheral ID */
+#define DAC0_PERIPHERAL DAC0
+/* DAC0 interrupt vector ID (number). */
+#define DAC0_IRQN DAC0_IRQn
+/* DAC0 interrupt handler identifier. */
+#define DAC0_IRQHANDLER DAC0_IRQHandler
 
 /***********************************************************************************************************************
  * Global variables
@@ -82,6 +91,8 @@ extern lpi2c_master_handle_t LPI2C3_masterHandle;
 extern const lpadc_config_t ADC1_config;
 extern lpadc_conv_command_config_t ADC1_commandsConfig[1];
 extern lpadc_conv_trigger_config_t ADC1_triggersConfig[1];
+/* LPDAC configuration */
+extern const dac_config_t DAC0_config;
 
 /***********************************************************************************************************************
  * Callback functions
