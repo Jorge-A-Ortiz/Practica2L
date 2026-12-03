@@ -4,8 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ADC_THRESHOLD_MIN_CM 5U
-#define ADC_THRESHOLD_MAX_CM 200U
+#define ADC_THRESHOLD_MIN_CM 0U
+#define ADC_THRESHOLD_MAX_CM 300U
 
 /* ADC1 is initialized by ConfigTools; sampling and averaging run from ADC IRQs. */
 void ADCThreshold_Init(void);
