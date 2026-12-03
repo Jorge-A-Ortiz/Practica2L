@@ -26,7 +26,7 @@ static const uint32_t s_halfSteps[] = {
 #define HALF_STEP_COUNT (sizeof(s_halfSteps) / sizeof(s_halfSteps[0]))
 
 static uint32_t s_phase;
-static uint32_t s_position;
+static volatile uint32_t s_position;
 static volatile uint32_t s_target;
 static uint32_t s_ticksUntilStep;
 
@@ -55,6 +55,13 @@ bool Stepper_Goto(uint32_t degrees)
     /* At startup both counters are zero. The shaft must start at the physical zero. */
     s_target = (degrees * HALF_STEPS_PER_REVOLUTION + 180U) / 360U;
     return true;
+}
+
+uint32_t Stepper_GetAngleDegrees(void)
+{
+    /* Single aligned 32-bit snapshot of the position written by the timer ISR. */
+    const uint32_t steps = s_position;
+    return (steps * 360U + HALF_STEPS_PER_REVOLUTION / 2U) / HALF_STEPS_PER_REVOLUTION;
 }
 
 void Stepper_Tick(void)

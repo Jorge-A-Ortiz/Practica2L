@@ -11,6 +11,7 @@
 #include "hcsr04.h"
 #include "p3t1755.h"
 #include "keypad.h"
+#include "manual_angle.h"
 #include "stepper.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
@@ -60,7 +61,7 @@ static void AppendUnsigned(char *buffer, size_t capacity, size_t *length, uint32
     }
 }
 
-static void AppendTemperature(char *buffer, size_t capacity, size_t *length, float temperature_c)
+static void AppendTemperature(char *buffer, size_t capacity, size_t *length, float temperature_c, bool lcd)
 {
     const bool negative = temperature_c < 0.0f;
     const uint32_t hundredths =
@@ -74,8 +75,17 @@ static void AppendTemperature(char *buffer, size_t capacity, size_t *length, flo
         AppendChar(buffer, capacity, length, '0');
     }
     AppendUnsigned(buffer, capacity, length, hundredths % 100U);
-    /* ASCII-only temperature unit avoids terminal code-page replacement. */
-    AppendText(buffer, capacity, length, "\xC2\xB0\x43");
+    if (lcd)
+    {
+        /* HD44780 A00 character ROM uses a single byte for the degree sign. */
+        AppendChar(buffer, capacity, length, (char)0xDF);
+        AppendChar(buffer, capacity, length, 'C');
+    }
+    else
+    {
+        /* Preserve the existing UTF-8 UART temperature format. */
+        AppendText(buffer, capacity, length, "\xC2\xB0\x43");
+    }
 }
 
 static void HandleUartCommand(const char *line)
@@ -191,9 +201,9 @@ int main(void)
                     AppendText(message, sizeof(message), &length, "AVISO:I2C;20C ");
                 }
                 AppendText(message, sizeof(message), &length, "T:");
-                AppendTemperature(message, sizeof(message), &length, temperature_c);
+                AppendTemperature(message, sizeof(message), &length, temperature_c, false);
                 AppendText(line1, sizeof(line1), &lcd_length, "T:");
-                AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c);
+                AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c, true);
 
                 lcd_length = 0U;
                 const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
@@ -235,6 +245,11 @@ int main(void)
                 (void)non_blocking_printf(message);
                 if (lcd_status == kStatus_Success)
                 {
+                    /* Distance uses at most nine cells; the angle fits in the
+                     * remaining seven, including its leading space and degree sign. */
+                    AppendText(line2, sizeof(line2), &lcd_length, " A:");
+                    AppendUnsigned(line2, sizeof(line2), &lcd_length, Stepper_GetAngleDegrees());
+                    AppendChar(line2, sizeof(line2), &lcd_length, (char)0xDF);
                     (void)LCD_QueueLines(line1, line2);
                 }
             }
@@ -246,6 +261,8 @@ int main(void)
             const char key = Keypad_Poll(now);
             if (key != '\0')
             {
+                /* The current application runs in MANUAL mode. */
+                ManualAngle_HandleKey(key);
                 char response[4] = {key, '\r', '\n', '\0'};
                 (void)non_blocking_printf(response);
             }

@@ -36,6 +36,8 @@ mcux_add_source(
             board/p3t1755.h
             board/stepper.c
             board/stepper.h
+            board/manual_angle.c
+            board/manual_angle.h
 )
 
 mcux_add_include(
