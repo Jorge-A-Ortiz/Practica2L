@@ -9,6 +9,7 @@
 #include "app.h"
 #include "peripherals.h"
 #include "hcsr04.h"
+#include "adc_threshold.h"
 #include "p3t1755.h"
 #include "keypad.h"
 #include "manual_angle.h"
@@ -135,6 +136,8 @@ int main(void)
 
     Keypad_Init();
     Hcsr04_Init();
+    ADCThreshold_Init();
+    (void)ADCThreshold_Start();
     Stepper_InitEmergencyStop();
     (void)Hcsr04_Start();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
@@ -151,6 +154,8 @@ int main(void)
     uint32_t last_telemetry = last_scan;
     uint32_t latest_echo_us = 0U;
     uint32_t last_trigger = last_scan;
+    uint32_t last_adc_sample = last_scan;
+    uint16_t alarm_threshold_cm = ADC_THRESHOLD_MIN_CM;
     hcsr04_result_t latest_sonar_result = kHcsr04_Pending;
 
     while (1)
@@ -164,6 +169,16 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
+            if ((now - last_adc_sample) >= 50U)
+            {
+                if (ADCThreshold_Start()) last_adc_sample = now;
+            }
+            uint16_t sampled_threshold;
+            if (ADCThreshold_Take(&sampled_threshold))
+            {
+                alarm_threshold_cm = sampled_threshold;
+            }
+
             uint32_t echo_us;
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
             if (result == kHcsr04_Echo)
@@ -209,7 +224,9 @@ int main(void)
                 lcd_length = 0U;
                 const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
                 AppendText(line2, sizeof(line2), &lcd_length, "D:");
-                AppendText(message, sizeof(message), &length, " D:");
+                AppendText(message, sizeof(message), &length, " UMBRAL:");
+                AppendUnsigned(message, sizeof(message), &length, alarm_threshold_cm);
+                AppendText(message, sizeof(message), &length, "cm D:");
                 if (valid_distance)
                 {
                     const float distance_cm =

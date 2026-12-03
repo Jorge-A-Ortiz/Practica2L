@@ -49,7 +49,7 @@ static lpi2c_master_transfer_t LCD_TransferConfig(uint8_t *data, size_t size)
 static status_t LCD_Transfer(uint8_t *data, size_t size)
 {
     lpi2c_master_transfer_t transfer = LCD_TransferConfig(data, size);
-    return BOARD_SensorI2cTransfer(LPI2C3_PERIPHERAL, &transfer);
+    return LPI2C_MasterTransferBlocking(LPI2C3_PERIPHERAL, &transfer);
 }
 
 static void LCD_Encode(uint8_t byte, uint8_t rs, uint8_t data[6])
