@@ -10,6 +10,7 @@
 #include "peripherals.h"
 #include "hcsr04.h"
 #include "adc_threshold.h"
+#include "distance_dac.h"
 #include "p3t1755.h"
 #include "keypad.h"
 #include "manual_angle.h"
@@ -137,6 +138,7 @@ int main(void)
     Keypad_Init();
     Hcsr04_Init();
     ADCThreshold_Init();
+    DistanceDac_Init();
     (void)ADCThreshold_Start();
     Stepper_InitEmergencyStop();
     (void)Hcsr04_Start();
@@ -224,7 +226,19 @@ int main(void)
                 lcd_length = 0U;
                 const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
                 AppendText(line2, sizeof(line2), &lcd_length, "D:");
-                AppendText(message, sizeof(message), &length, " UMBRAL:");
+                uint16_t outputDistanceCm = alarm_threshold_cm;
+                if (valid_distance)
+                {
+                    const float measuredCm = ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
+                    outputDistanceCm = (measuredCm >= 300.0f) ? 300U : (uint16_t)(measuredCm + 0.5f);
+                }
+                const uint16_t dacCode = DistanceDac_SetDistanceCm(outputDistanceCm);
+                const uint16_t dacMilliVolts = (uint16_t)(((uint32_t)dacCode * 3000U + 2047U) / 4095U);
+                AppendText(message, sizeof(message), &length, " DAC:");
+                AppendUnsigned(message, sizeof(message), &length, outputDistanceCm);
+                AppendText(message, sizeof(message), &length, "cm=");
+                AppendUnsigned(message, sizeof(message), &length, dacMilliVolts);
+                AppendText(message, sizeof(message), &length, "mV UMBRAL:");
                 AppendUnsigned(message, sizeof(message), &length, alarm_threshold_cm);
                 AppendText(message, sizeof(message), &length, "cm D:");
                 if (valid_distance)

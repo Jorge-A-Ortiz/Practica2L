@@ -458,8 +458,8 @@ instance:
   - fsl_dac:
     - dac_config:
       - fifoWatermarkLevel: '4'
-      - fifoTriggerMode: 'kDAC_FIFOTriggerByHardwareMode'
-      - fifoWorkMode: 'kDAC_FIFOWorkAsNormalMode'
+      - fifoTriggerMode: 'kDAC_FIFOTriggerBySoftwareMode'
+      - fifoWorkMode: 'kDAC_FIFODisabled'
       - referenceVoltageSource: 'kDAC_ReferenceVoltageSourceAlt1'
       - referenceCurrentSource: 'kDAC_ReferenceCurrentSourcePtat'
       - enableOpampBuffer: 'true'
@@ -485,8 +485,8 @@ instance:
 /* clang-format on */
 const dac_config_t DAC0_config = {
   .fifoWatermarkLevel = 4UL,
-  .fifoTriggerMode = kDAC_FIFOTriggerByHardwareMode,
-  .fifoWorkMode = kDAC_FIFOWorkAsNormalMode,
+  .fifoTriggerMode = kDAC_FIFOTriggerBySoftwareMode,
+  .fifoWorkMode = kDAC_FIFODisabled,
   .referenceVoltageSource = kDAC_ReferenceVoltageSourceAlt1,
   .referenceCurrentSource = kDAC_ReferenceCurrentSourcePtat,
   .enableOpampBuffer = true,

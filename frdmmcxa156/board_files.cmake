@@ -32,6 +32,8 @@ mcux_add_source(
             board/non_blocking_uart_tx.h
             board/adc_threshold.c
             board/adc_threshold.h
+            board/distance_dac.c
+            board/distance_dac.h
             board/hcsr04.c
             board/hcsr04.h
             board/p3t1755.c

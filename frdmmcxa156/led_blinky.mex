@@ -719,8 +719,8 @@
                      <config_set name="fsl_dac">
                         <struct name="dac_config">
                            <setting name="fifoWatermarkLevel" value="4"/>
-                           <setting name="fifoTriggerMode" value="kDAC_FIFOTriggerByHardwareMode"/>
-                           <setting name="fifoWorkMode" value="kDAC_FIFOWorkAsNormalMode"/>
+                           <setting name="fifoTriggerMode" value="kDAC_FIFOTriggerBySoftwareMode"/>
+                           <setting name="fifoWorkMode" value="kDAC_FIFODisabled"/>
                            <setting name="referenceVoltageSource" value="kDAC_ReferenceVoltageSourceAlt1"/>
                            <setting name="referenceCurrentSource" value="kDAC_ReferenceCurrentSourcePtat"/>
                            <setting name="enableOpampBuffer" value="true"/>
