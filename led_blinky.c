@@ -135,6 +135,7 @@ int main(void)
 
     Keypad_Init();
     Hcsr04_Init();
+    Stepper_InitEmergencyStop();
     (void)Hcsr04_Start();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 

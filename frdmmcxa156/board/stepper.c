@@ -1,8 +1,11 @@
 #include "stepper.h"
+#include "board.h"
+#include "fsl_common.h"
 
 #include "fsl_clock.h"
 #include "fsl_gpio.h"
 #include "fsl_port.h"
+#include "fsl_reset.h"
 
 enum
 {
@@ -29,6 +32,7 @@ static uint32_t s_phase;
 static volatile uint32_t s_position;
 static volatile uint32_t s_target;
 static uint32_t s_ticksUntilStep;
+static volatile bool s_emergencyStopped;
 
 void Stepper_Init(void)
 {
@@ -45,6 +49,69 @@ void Stepper_Init(void)
     }
 }
 
+/* Latch before clearing the outputs. Never clear the latch on key release. */
+static void Stepper_LatchEmergencyStop(void)
+{
+    const uint32_t primask = DisableGlobalIRQ();
+    s_emergencyStopped = true;
+    GPIO_PortClear(GPIO3, PHASE_MASK);
+    s_target = s_position;
+    s_ticksUntilStep = 0U;
+    EnableGlobalIRQ(primask);
+}
+
+bool Stepper_IsEmergencyStopped(void)
+{
+    return s_emergencyStopped;
+}
+
+void BOARD_SW2_IRQ_HANDLER(void)
+{
+    const uint32_t mask = 1UL << BOARD_SW2_GPIO_PIN;
+    if ((GPIO_GpioGetInterruptFlags(BOARD_SW2_GPIO) & mask) != 0U)
+    {
+        Stepper_LatchEmergencyStop();
+        GPIO_GpioClearInterruptFlags(BOARD_SW2_GPIO, mask);
+    }
+    SDK_ISR_EXIT_BARRIER;
+}
+
+void Stepper_InitEmergencyStop(void)
+{
+    /* Call after Hcsr04_Init, which configures the other pin on PORT1. */
+    const port_pin_config_t portConfig = {
+        .mux = kPORT_MuxAlt0,
+        .pullSelect = kPORT_PullUp,
+        .inputBuffer = kPORT_InputBufferEnable,
+    };
+    const gpio_pin_config_t inputConfig = {
+        .pinDirection = kGPIO_DigitalInput,
+        .outputLogic = 0U,
+    };
+    const uint32_t mask = 1UL << BOARD_SW2_GPIO_PIN;
+
+    CLOCK_EnableClock(kCLOCK_GatePORT1);
+    CLOCK_EnableClock(kCLOCK_GateGPIO1);
+    RESET_ReleasePeripheralReset(kPORT1_RST_SHIFT_RSTn);
+    RESET_ReleasePeripheralReset(kGPIO1_RST_SHIFT_RSTn);
+
+    DisableIRQ(BOARD_SW2_IRQ);
+    PORT_SetPinConfig(PORT1, BOARD_SW2_GPIO_PIN, &portConfig);
+    GPIO_PinInit(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN, &inputConfig);
+    GPIO_SetPinInterruptConfig(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN, kGPIO_InterruptStatusFlagDisabled);
+    GPIO_GpioClearInterruptFlags(BOARD_SW2_GPIO, mask);
+    NVIC_ClearPendingIRQ(BOARD_SW2_IRQ);
+    /* SW2 is active low. Priority 0 is higher than CTIMER0's priority 2. */
+    NVIC_SetPriority(BOARD_SW2_IRQ, 0U);
+    GPIO_SetPinInterruptConfig(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN, kGPIO_InterruptFallingEdge);
+    /* A button already held at startup must also prevent motion. */
+    if (GPIO_PinRead(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN) == 0U)
+    {
+        Stepper_LatchEmergencyStop();
+    }
+    EnableIRQ(BOARD_SW2_IRQ);
+}
+
 bool Stepper_Goto(uint32_t degrees)
 {
     if (degrees > STEPPER_MAX_ANGLE_DEGREES)
@@ -52,9 +119,16 @@ bool Stepper_Goto(uint32_t degrees)
         return false;
     }
 
-    /* At startup both counters are zero. The shaft must start at the physical zero. */
-    s_target = (degrees * HALF_STEPS_PER_REVOLUTION + 180U) / 360U;
-    return true;
+    /* Serialize target publication with the SW2 ISR. */
+    const uint32_t primask = DisableGlobalIRQ();
+    const bool accepted = !s_emergencyStopped;
+    if (accepted)
+    {
+        /* The shaft must start at the physical zero. */
+        s_target = (degrees * HALF_STEPS_PER_REVOLUTION + 180U) / 360U;
+    }
+    EnableGlobalIRQ(primask);
+    return accepted;
 }
 
 uint32_t Stepper_GetAngleDegrees(void)
@@ -66,9 +140,20 @@ uint32_t Stepper_GetAngleDegrees(void)
 
 void Stepper_Tick(void)
 {
+    /* The check and coil writes must be indivisible relative to SW2.
+     * If SW2 arrives during this short section, its ISR clears the coils
+     * as soon as interrupts are restored. CTIMER0 itself remains running. */
+    const uint32_t primask = DisableGlobalIRQ();
+    if (s_emergencyStopped)
+    {
+        EnableGlobalIRQ(primask);
+        return;
+    }
+
     const bool was_stepping = s_ticksUntilStep != 0U;
     if (was_stepping && --s_ticksUntilStep != 0U)
     {
+        EnableGlobalIRQ(primask);
         return;
     }
 
@@ -79,6 +164,7 @@ void Stepper_Tick(void)
         {
             GPIO_PortClear(GPIO3, PHASE_MASK);
         }
+        EnableGlobalIRQ(primask);
         return;
     }
 
@@ -90,4 +176,5 @@ void Stepper_Tick(void)
     GPIO_PortSet(GPIO3, outputs);
     s_position = forward ? s_position + 1U : s_position - 1U;
     s_ticksUntilStep = STEP_INTERVAL_MS;
+    EnableGlobalIRQ(primask);
 }
