@@ -5,6 +5,7 @@
 
 #define ADC_TRIGGER_MASK (1UL << ADC1_ADC1_1)
 #define ADC_MAX_VALUE 4095UL
+#define ADC_RESULT_SHIFT 3U
 #define ADC_SAMPLES_PER_RESULT 8U
 
 static volatile bool s_busy;
@@ -62,7 +63,8 @@ void ADC1_IRQHandler(void)
         lpadc_conv_result_t result;
         if (s_busy && LPADC_GetConvResult(ADC1_PERIPHERAL, &result))
         {
-            s_accumulator += result.convValue;
+            /* Standard single-ended results store the 12-bit value in bits 14:3. */
+            s_accumulator += result.convValue >> ADC_RESULT_SHIFT;
             ++s_sampleCount;
             if (s_sampleCount < ADC_SAMPLES_PER_RESULT)
             {

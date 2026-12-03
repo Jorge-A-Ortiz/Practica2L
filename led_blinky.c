@@ -227,15 +227,8 @@ int main(void)
                 const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
                 AppendText(line2, sizeof(line2), &lcd_length, "D:");
 
-                const uint16_t outputDistanceCm = alarm_threshold_cm;
-
-                const uint16_t dacCode = DistanceDac_SetDistanceCm(outputDistanceCm);
-                const uint16_t dacMilliVolts = (uint16_t)(((uint32_t)dacCode * 3000U + 2047U) / 4095U);
-                AppendText(message, sizeof(message), &length, " DAC:");
-                AppendUnsigned(message, sizeof(message), &length, outputDistanceCm);
-                AppendText(message, sizeof(message), &length, "cm=");
-                AppendUnsigned(message, sizeof(message), &length, dacMilliVolts);
-                AppendText(message, sizeof(message), &length, "mV ADC:");
+                uint16_t distance_mm = 0U;
+                AppendText(message, sizeof(message), &length, " UMBRAL:");
                 AppendUnsigned(message, sizeof(message), &length, alarm_threshold_cm);
                 AppendText(message, sizeof(message), &length, "cm D:");
                 if (valid_distance)
@@ -244,14 +237,14 @@ int main(void)
                         ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
                     if ((distance_cm >= 2.0f) && (distance_cm <= 400.0f))
                     {
-                        const uint32_t distance_tenths = (uint32_t)(distance_cm * 10.0f + 0.5f);
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths / 10U);
+                        distance_mm = (uint16_t)(distance_cm * 10.0f + 0.5f);
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_mm / 10U);
                         AppendChar(line2, sizeof(line2), &lcd_length, '.');
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_tenths % 10U);
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_mm % 10U);
                         AppendText(line2, sizeof(line2), &lcd_length, "cm");
-                        AppendUnsigned(message, sizeof(message), &length, distance_tenths / 10U);
+                        AppendUnsigned(message, sizeof(message), &length, distance_mm / 10U);
                         AppendChar(message, sizeof(message), &length, '.');
-                        AppendUnsigned(message, sizeof(message), &length, distance_tenths % 10U);
+                        AppendUnsigned(message, sizeof(message), &length, distance_mm % 10U);
                         AppendText(message, sizeof(message), &length, " cm ECHO:");
                         AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
                         AppendText(message, sizeof(message), &length, " us");
@@ -269,7 +262,10 @@ int main(void)
                     AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
                     AppendText(message, sizeof(message), &length, "---.-cm ECHO:--- us sin eco");
                 }
-                AppendText(message, sizeof(message), &length, "\r\n");
+                const uint16_t dac_millivolts = DistanceDac_SetDistanceMm(distance_mm);
+                AppendText(message, sizeof(message), &length, " DAC:");
+                AppendUnsigned(message, sizeof(message), &length, dac_millivolts);
+                AppendText(message, sizeof(message), &length, "mV\r\n");
 
                 (void)non_blocking_printf(message);
                 if (lcd_status == kStatus_Success)
@@ -298,8 +294,3 @@ int main(void)
         }
     }
 }
-
-
-
-
-
