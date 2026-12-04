@@ -24,9 +24,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define WELCOME_DURATION_MS 1000U
 #define TELEMETRY_PERIOD_MS 100U
 #define DISTANCE_MIN_MM 20U
 #define DISTANCE_MAX_MM 4000U
+
+typedef enum
+{
+    kSonarStep_Startup,
+    kSonarStep_Manual,
+} sonarstep_mode_t;
 
 static volatile uint32_t s_tick_ms;
 static volatile bool s_sw3_pending;
@@ -96,6 +103,12 @@ static void AppendTemperature(char *buffer, size_t capacity, size_t *length, flo
 
 static void HandleUartCommand(const char *line)
 {
+    if (strcmp(line, "MODE MAN") == 0)
+    {
+        (void)non_blocking_printf("OK\r\n");
+        return;
+    }
+
     if (strncmp(line, "GOTO", 4U) != 0 || (line[4] != ' ' && line[4] != '\0'))
     {
         (void)non_blocking_printf("ERR 1\r\n");
@@ -153,6 +166,7 @@ void CTIMER0_TimebaseCB(uint32_t flags)
 int main(void)
 {
     BOARD_InitHardware();
+    /* The motor starts at step zero, using its physical startup position. */
     Stepper_Init();
     if (!non_blocking_uart_init())
     {
@@ -168,18 +182,19 @@ int main(void)
     CTIMER_SetupMatch(CTIMER0_PERIPHERAL, CTIMER0_MATCH_0_CHANNEL, &toneMatch);
     (void)ADCThreshold_Start();
     Stepper_InitEmergencyStop();
-    (void)Hcsr04_Start();
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
-    (void)non_blocking_printf("SonarStep\r\nModo: MANUAL\r\n");
     const status_t lcd_status = LCD_Init();
+    const uint32_t welcome_started = s_tick_ms;
+    (void)non_blocking_printf("SonarStep\r\n");
     if (lcd_status != kStatus_Success)
     {
         (void)non_blocking_printf("LCD: error de inicializacion\r\n");
     }
 
+    sonarstep_mode_t mode = kSonarStep_Startup;
     char received_line[NON_BLOCKING_UART_LINE_MAX];
-    uint32_t last_scan = s_tick_ms;
+    uint32_t last_scan = welcome_started;
     uint32_t last_telemetry = last_scan;
     uint32_t latest_echo_us = 0U;
     uint32_t last_trigger = last_scan;
@@ -189,18 +204,37 @@ int main(void)
 
     while (1)
     {
+        const uint32_t now = s_tick_ms;
+        if (mode == kSonarStep_Startup)
+        {
+            if ((now - welcome_started) < WELCOME_DURATION_MS)
+            {
+                continue;
+            }
+
+            mode = kSonarStep_Manual;
+            last_telemetry = now;
+            last_trigger = now;
+            (void)Hcsr04_Start();
+            (void)non_blocking_printf("Modo: MANUAL\r\n");
+            if (lcd_status == kStatus_Success)
+            {
+                (void)LCD_QueueLines("Modo: MANUAL", "");
+            }
+        }
+
         if (s_sw3_pending)
         {
             s_sw3_pending = false;
             DistanceDac_ToggleMode();
             (void)non_blocking_printf(DistanceDac_IsToneMode() ? "DAC:tono\r\n" : "DAC:distancia\r\n");
         }
+
         if (non_blocking_gets(received_line))
         {
             HandleUartCommand(received_line);
         }
 
-        const uint32_t now = s_tick_ms;
         if (now != last_scan)
         {
             last_scan = now;
@@ -319,7 +353,6 @@ int main(void)
             const char key = Keypad_Poll(now);
             if (key != '\0')
             {
-                /* The current application runs in MANUAL mode. */
                 ManualAngle_HandleKey(key);
                 char response[4] = {key, '\r', '\n', '\0'};
                 (void)non_blocking_printf(response);

@@ -158,14 +158,6 @@ status_t LCD_Init(void)
     }
 
     result = LCD_Text("SonarStep");
-    if (result == kStatus_Success)
-    {
-        result = LCD_Byte(0xC0U, 0U);
-    }
-    if (result == kStatus_Success)
-    {
-        result = LCD_Text("Modo: MANUAL");
-    }
     if (result != kStatus_Success)
     {
         return result;
@@ -173,11 +165,10 @@ status_t LCD_Init(void)
 
     /* Future display updates use interrupts rather than blocking delays. */
     LPI2C_MasterTransferCreateHandle(LPI2C3_PERIPHERAL, &s_handle, LCD_Complete, NULL);
-    /* Clear at startup left spaces after the two welcome strings. */
     LCD_CopyLine(s_displayed, "SonarStep");
-    LCD_CopyLine(&s_displayed[LCD_COLS], "Modo: MANUAL");
+    LCD_CopyLine(&s_displayed[LCD_COLS], "");
     LCD_CopyLine(s_desired, "SonarStep");
-    LCD_CopyLine(&s_desired[LCD_COLS], "Modo: MANUAL");
+    LCD_CopyLine(&s_desired[LCD_COLS], "");
     s_next_cell = 0U;
     s_completion_pending = false;
     s_update_error = kStatus_Success;
