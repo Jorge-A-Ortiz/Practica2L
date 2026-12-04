@@ -25,6 +25,10 @@ extern "C" {
  * Definitions
  **********************************************************************************************************************/
 /* Definitions for BOARD_InitPeripherals functional group */
+/* NVIC interrupt vector ID (number). */
+#define INT_0_IRQN GPIO0_IRQn
+/* NVIC interrupt handler identifier. */
+#define INT_0_IRQHANDLER GPIO0_IRQHandler
 /* Definition of peripheral ID */
 #define CTIMER0_PERIPHERAL CTIMER0
 /* Timer tick frequency in Hz (input frequency of the timer) */

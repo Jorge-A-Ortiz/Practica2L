@@ -29,6 +29,8 @@
 #define DISTANCE_MAX_MM 4000U
 
 static volatile uint32_t s_tick_ms;
+static volatile bool s_sw3_pending;
+static uint8_t s_ctimerSubMs;
 
 static void AppendChar(char *buffer, size_t capacity, size_t *length, char value)
 {
@@ -112,6 +114,12 @@ static void HandleUartCommand(const char *line)
     (void)non_blocking_printf(valid ? "OK\r\n" : "ERR 2\r\n");
 }
 
+void GPIO0_IRQHandler(void)
+{
+    const uint32_t flags = GPIO_PortGetInterruptFlags(BOARD_SW3_GPIO);
+    GPIO_PortClearInterruptFlags(BOARD_SW3_GPIO, flags & (1UL << BOARD_SW3_GPIO_PIN));
+    if ((flags & (1UL << BOARD_SW3_GPIO_PIN)) != 0U) s_sw3_pending = true;
+}
 void SysTick_Handler(void)
 {
     GPIO_PortToggle(BOARD_LED_GPIO, 1u << BOARD_LED_GPIO_PIN);
@@ -121,8 +129,13 @@ void CTIMER0_TimebaseCB(uint32_t flags)
 {
     if ((flags & kCTIMER_Match0Flag) != 0U)
     {
-        ++s_tick_ms;
-        Stepper_Tick();
+        DistanceDac_Tick();
+        if (++s_ctimerSubMs >= 8U)
+        {
+            s_ctimerSubMs = 0U;
+            ++s_tick_ms;
+            Stepper_Tick();
+        }
     }
 }
 
@@ -139,6 +152,9 @@ int main(void)
     Hcsr04_Init();
     ADCThreshold_Init();
     DistanceDac_Init();
+    ctimer_match_config_t toneMatch = CTIMER0_Match_0_config;
+    toneMatch.matchValue = 124U;
+    CTIMER_SetupMatch(CTIMER0_PERIPHERAL, CTIMER0_MATCH_0_CHANNEL, &toneMatch);
     (void)ADCThreshold_Start();
     Stepper_InitEmergencyStop();
     (void)Hcsr04_Start();
@@ -162,6 +178,12 @@ int main(void)
 
     while (1)
     {
+        if (s_sw3_pending)
+        {
+            s_sw3_pending = false;
+            DistanceDac_ToggleMode();
+            (void)non_blocking_printf(DistanceDac_IsToneMode() ? "DAC:tono\r\n" : "DAC:distancia\r\n");
+        }
         if (non_blocking_gets(received_line))
         {
             HandleUartCommand(received_line);

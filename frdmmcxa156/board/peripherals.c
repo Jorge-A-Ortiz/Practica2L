@@ -71,7 +71,16 @@ instance:
     - interrupt_table:
       - 0: []
       - 1: []
-    - interrupts: []
+      - 2: []
+    - interrupts:
+      - 0:
+        - channelId: 'int_0'
+        - interrupt_t:
+          - IRQn: 'GPIO0_IRQn'
+          - enable_interrrupt: 'enabled'
+          - enable_priority: 'false'
+          - priority: '0'
+          - enable_custom_name: 'false'
  * BE CAREFUL MODIFYING THIS COMMENT - IT IS YAML SETTINGS FOR TOOLS **********/
 /* clang-format on */
 
@@ -508,6 +517,12 @@ static void DAC0_init(void) {
 /***********************************************************************************************************************
  * Initialization functions
  **********************************************************************************************************************/
+static void BOARD_InitPeripherals_CommonPostInit(void)
+{
+  /* Enable interrupt INT_0_IRQN request in the NVIC */
+  EnableIRQ(INT_0_IRQN);
+}
+
 void BOARD_InitPeripherals(void)
 {
   /* Initialize components */
@@ -516,6 +531,8 @@ void BOARD_InitPeripherals(void)
   LPI2C3_init();
   ADC1_init();
   DAC0_init();
+  /* Common post-initialization */
+  BOARD_InitPeripherals_CommonPostInit();
 }
 
 /***********************************************************************************************************************

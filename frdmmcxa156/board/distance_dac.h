@@ -1,7 +1,11 @@
 #ifndef DISTANCE_DAC_H_
 #define DISTANCE_DAC_H_
+#include <stdbool.h>
 #include <stdint.h>
 void DistanceDac_Init(void);
-/* Map 0..3000 mm to 0..3000 mV and return the nominal output in millivolts. */
 uint16_t DistanceDac_SetDistanceMm(uint16_t distanceMm);
+void DistanceDac_ToggleMode(void);
+bool DistanceDac_IsToneMode(void);
+/* Call at 8 kHz from CTIMER ISR to synthesize a swept sine tone. */
+void DistanceDac_Tick(void);
 #endif
