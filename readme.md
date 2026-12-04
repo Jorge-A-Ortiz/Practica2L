@@ -209,7 +209,7 @@ Para las mediciones de distancia, usar un objeto plano de al menos 20 × 20 cm, 
 | --- | --------------------------------------------------------------------------- | --------------- | ------- | --------- |
 | M1  | 5 lecturas a 10, 50, 100 y 200 cm. Error promedio respecto a cinta métrica. | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
 | M2  | 20 lecturas a 50 cm. Restar la menor a la mayor.                            | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
-| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | Pendiente |
+| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | 10,0 Hz medidos con 100 ms. Con 65 ms se esperan 15,38 Hz, pendientes de verificar en placa. [Registro de M3](pruebas/m3_manual_65ms.md) |
 | M4  | 10 idas y vueltas entre 0° y 180°. Medir desviación al regresar a 0°.       | ≤ 1°            | ≤ 3°    | Pendiente |
 | M5  | Cronometrar el barrido de 37 puntos, de 0° a 180°.                          | ≤ 10 s          | ≤ 20 s  | Pendiente |
 | M6  | Enviar 50 comandos, 35 válidos y 15 inválidos, y verificar las respuestas.  | 100 % correctas | ≥ 95 %  | Pendiente |

@@ -25,6 +25,7 @@
 #include <string.h>
 
 #define WELCOME_DURATION_MS 1000U
+#define SONAR_MANUAL_PERIOD_MS 65U
 #define SONAR_PERIOD_MS 100U
 #define SCAN_STEP_DEG 5U
 #define NO_ECHO_FAULT_COUNT 5U
@@ -359,7 +360,7 @@ int main(void)
             }
 
             state.mode = kSonarStep_Manual;
-            last_trigger = now - SONAR_PERIOD_MS;
+            last_trigger = now - SONAR_MANUAL_PERIOD_MS;
             (void)non_blocking_printf("Modo: MANUAL\r\n");
             if (lcd_status == kStatus_Success)
             {
@@ -449,7 +450,9 @@ int main(void)
                 }
             }
 
-            if ((now - last_trigger) >= SONAR_PERIOD_MS &&
+            const uint32_t sonar_period_ms =
+                state.mode == kSonarStep_Manual ? SONAR_MANUAL_PERIOD_MS : SONAR_PERIOD_MS;
+            if ((now - last_trigger) >= sonar_period_ms &&
                 (state.mode != kSonarStep_Scan ||
                  (state.scan_phase == kScanMoving && Stepper_HasReachedTarget())) &&
                 Hcsr04_Start())
