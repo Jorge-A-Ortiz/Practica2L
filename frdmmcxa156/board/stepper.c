@@ -32,7 +32,7 @@ static uint32_t s_phase;
 static volatile uint32_t s_position;
 static volatile uint32_t s_target;
 static uint32_t s_ticksUntilStep;
-static volatile bool s_emergencyStopped;
+static volatile bool s_faultStopped;
 static volatile uint32_t s_elapsedMs;
 static volatile uint32_t s_lastSw2IrqMs;
 static volatile bool s_sw2IrqSeen;
@@ -52,20 +52,34 @@ void Stepper_Init(void)
     }
 }
 
-/* Latch before clearing the outputs. Never clear the latch on key release. */
-static void Stepper_LatchEmergencyStop(void)
+void Stepper_StopForFault(void)
 {
     const uint32_t primask = DisableGlobalIRQ();
-    s_emergencyStopped = true;
+    s_faultStopped = true;
     GPIO_PortClear(GPIO3, PHASE_MASK);
     s_target = s_position;
     s_ticksUntilStep = 0U;
     EnableGlobalIRQ(primask);
 }
 
-bool Stepper_IsEmergencyStopped(void)
+bool Stepper_IsFaultStopped(void)
 {
-    return s_emergencyStopped;
+    return s_faultStopped;
+}
+
+bool Stepper_ClearFault(void)
+{
+    const uint32_t mask = 1UL << BOARD_SW2_GPIO_PIN;
+    const uint32_t primask = DisableGlobalIRQ();
+    const bool released = GPIO_PinRead(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN) != 0U &&
+                          (GPIO_GpioGetInterruptFlags(BOARD_SW2_GPIO) & mask) == 0U;
+    if (released)
+    {
+        s_faultStopped = false;
+        s_sw2IrqSeen = false;
+    }
+    EnableGlobalIRQ(primask);
+    return released;
 }
 
 void BOARD_SW2_IRQ_HANDLER(void)
@@ -79,7 +93,7 @@ void BOARD_SW2_IRQ_HANDLER(void)
         {
             s_lastSw2IrqMs = now;
             s_sw2IrqSeen = true;
-            Stepper_LatchEmergencyStop();
+            Stepper_StopForFault();
         }
     }
     SDK_ISR_EXIT_BARRIER;
@@ -119,7 +133,7 @@ void Stepper_InitEmergencyStop(void)
     /* A button already held at startup must also prevent motion. */
     if (GPIO_PinRead(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN) == 0U)
     {
-        Stepper_LatchEmergencyStop();
+        Stepper_StopForFault();
     }
     EnableIRQ(BOARD_SW2_IRQ);
 }
@@ -133,7 +147,7 @@ bool Stepper_Goto(uint32_t degrees)
 
     /* Serialize target publication with the SW2 ISR. */
     const uint32_t primask = DisableGlobalIRQ();
-    const bool accepted = !s_emergencyStopped;
+    const bool accepted = !s_faultStopped;
     if (accepted)
     {
         /* The shaft must start at the physical zero. */
@@ -157,7 +171,7 @@ void Stepper_Tick(void)
      * If SW2 arrives during this short section, its ISR clears the coils
      * as soon as interrupts are restored. CTIMER0 itself remains running. */
     const uint32_t primask = DisableGlobalIRQ();
-    if (s_emergencyStopped)
+    if (s_faultStopped)
     {
         EnableGlobalIRQ(primask);
         return;
