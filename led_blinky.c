@@ -16,14 +16,13 @@
 #include "manual_angle.h"
 #include "stepper.h"
 #include "calibration_store.h"
+#include "sonarstep_protocol.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
 #include "non_blocking_uart_tx.h"
 
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 
 #define WELCOME_DURATION_MS 1000U
 #define CALIBRATION_SETUP_MS 15000U
@@ -32,8 +31,6 @@
 #define SCAN_STEP_DEG 5U
 #define NO_ECHO_FAULT_COUNT 5U
 #define FAULT_LED_TOGGLE_MS 500U
-#define DISTANCE_MIN_MM 20U
-#define DISTANCE_MAX_MM 4000U
 
 typedef enum
 {
@@ -128,11 +125,6 @@ static void ReadTemperature(sonarstep_state_t *state)
         (void)non_blocking_printf("AVISO:I2C;20C\r\n");
     }
     state->has_temperature = true;
-}
-
-static float SoundSpeedMps(float temperature_c)
-{
-    return 331.3f + 0.606f * temperature_c;
 }
 
 static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint16_t distance_mm,
@@ -318,7 +310,7 @@ static void ReplyTemperature(sonarstep_state_t *state)
     size_t length = sizeof("OK\r\nTEMP,") - 1U;
     AppendCelsiusTenths(response, sizeof(response), &length, state->temperature_c);
     AppendChar(response, sizeof(response), &length, ',');
-    const uint32_t speed_tenths = (uint32_t)(SoundSpeedMps(state->temperature_c) * 10.0f + 0.5f);
+    const uint32_t speed_tenths = (uint32_t)(SonarStep_SoundSpeedMps(state->temperature_c) * 10.0f + 0.5f);
     AppendTenths(response, sizeof(response), &length, speed_tenths);
     AppendText(response, sizeof(response), &length, "\r\n");
     (void)non_blocking_printf(response);
@@ -356,11 +348,6 @@ static void ReplyStatus(sonarstep_state_t *state)
     (void)non_blocking_printf(response);
 }
 
-static bool IsCalibrationSave(const char *line)
-{
-    return strncmp(line, "CAL SAVE", 8U) == 0 && (line[8] == ' ' || line[8] == '\0');
-}
-
 static void ReplyCalibration(void)
 {
     char response[32] = "OK\r\nCAL,";
@@ -370,118 +357,81 @@ static void ReplyCalibration(void)
     (void)non_blocking_printf(response);
 }
 
-static bool SaveStartupCalibration(const char *line)
+static bool SaveStartupCalibration(sonarstep_command_t command)
 {
-    char *end;
-    const char *argument = &line[8];
-    const long steps = strtol(argument, &end, 10);
-    const bool hasNumber = end != argument;
-    while (*end == ' ')
-    {
-        ++end;
-    }
-    if (!hasNumber || *end != '\0' || steps < (long)STEPPER_MIN_STEPS_PER_REVOLUTION ||
-        steps > (long)STEPPER_MAX_STEPS_PER_REVOLUTION || Stepper_IsFaultStopped())
+    if (!command.valid || Stepper_IsFaultStopped())
     {
         (void)non_blocking_printf("ERR 2\r\n");
         return false;
     }
-    if (CalibrationStore_SaveSteps((uint32_t)steps) != kStatus_Success)
+    if (CalibrationStore_SaveSteps(command.argument) != kStatus_Success)
     {
         (void)non_blocking_printf("ERR 2\r\nAVISO:FLASH\r\n");
         return false;
     }
 
-    (void)Stepper_SetStepsPerRevolution((uint32_t)steps);
+    (void)Stepper_SetStepsPerRevolution(command.argument);
     (void)non_blocking_printf("OK\r\nCAL GUARDADA\r\n");
     return true;
 }
 
-static void HandleUartCommand(const char *line, sonarstep_state_t *state)
+static void HandleUartCommand(sonarstep_command_t command, sonarstep_state_t *state)
 {
-    if (strcmp(line, "CAL GET") == 0)
+    switch (command.kind)
     {
-        ReplyCalibration();
-        return;
-    }
-    if (IsCalibrationSave(line))
-    {
-        (void)non_blocking_printf("ERR 2\r\nCAL: SOLO EN ARRANQUE\r\n");
-        return;
-    }
-
-    if (strcmp(line, "RESET") == 0)
-    {
-        (void)non_blocking_printf(RecoverManual(state) ? "OK\r\n" : "ERR 2\r\n");
-        return;
-    }
-
-    if (strcmp(line, "MODE MAN") == 0)
-    {
-        (void)non_blocking_printf(SelectManual(state) ? "OK\r\n" : "ERR 2\r\n");
-        return;
-    }
-    if (strcmp(line, "MODE SCAN") == 0)
-    {
-        (void)non_blocking_printf(StartScan(state) ? "OK\r\n" : "ERR 2\r\n");
-        return;
-    }
-
-    if (strcmp(line, "MODE ALARM") == 0)
-    {
-        (void)non_blocking_printf(SelectAlarm(state) ? "OK\r\n" : "ERR 2\r\n");
-        return;
-    }
-    if (strcmp(line, "MEAS") == 0)
-    {
-        /* A running mode already produces the next fresh CSV measurement. */
-        if (state->mode == kSonarStep_Scan && state->scan_phase == kScanComplete)
+        case kSonarCommandReset:
+            (void)non_blocking_printf(RecoverManual(state) ? "OK\r\n" : "ERR 2\r\n");
+            break;
+        case kSonarCommandManual:
+            (void)non_blocking_printf(SelectManual(state) ? "OK\r\n" : "ERR 2\r\n");
+            break;
+        case kSonarCommandScan:
+            (void)non_blocking_printf(StartScan(state) ? "OK\r\n" : "ERR 2\r\n");
+            break;
+        case kSonarCommandAlarm:
+            (void)non_blocking_printf(SelectAlarm(state) ? "OK\r\n" : "ERR 2\r\n");
+            break;
+        case kSonarCommandMeasure:
+            /* A running mode already produces the next fresh CSV measurement. */
+            if (state->mode == kSonarStep_Scan && state->scan_phase == kScanComplete)
+            {
+                state->scan_phase = kScanRequestOne;
+            }
+            (void)non_blocking_printf("OK\r\n");
+            break;
+        case kSonarCommandTemperature:
+            ReplyTemperature(state);
+            break;
+        case kSonarCommandStatus:
+            ReplyStatus(state);
+            break;
+        case kSonarCommandStop:
+            Stepper_Stop();
+            ManualAngle_Cancel();
+            if (state->mode == kSonarStep_Scan)
+            {
+                state->scan_phase = kScanComplete;
+            }
+            (void)non_blocking_printf("OK\r\n");
+            break;
+        case kSonarCommandGoto:
         {
-            state->scan_phase = kScanRequestOne;
+            const bool accepted = command.valid && state->mode == kSonarStep_Manual &&
+                                  Stepper_Goto(command.argument);
+            (void)non_blocking_printf(accepted ? "OK\r\n" : "ERR 2\r\n");
+            break;
         }
-        (void)non_blocking_printf("OK\r\n");
-        return;
+        case kSonarCommandCalibrationGet:
+            ReplyCalibration();
+            break;
+        case kSonarCommandCalibrationSave:
+            (void)non_blocking_printf("ERR 2\r\nCAL: SOLO EN ARRANQUE\r\n");
+            break;
+        case kSonarCommandUnknown:
+        default:
+            (void)non_blocking_printf("ERR 1\r\n");
+            break;
     }
-    if (strcmp(line, "TEMP") == 0)
-    {
-        ReplyTemperature(state);
-        return;
-    }
-    if (strcmp(line, "STATUS") == 0)
-    {
-        ReplyStatus(state);
-        return;
-    }
-    if (strcmp(line, "STOP") == 0)
-    {
-        Stepper_Stop();
-        ManualAngle_Cancel();
-        if (state->mode == kSonarStep_Scan)
-        {
-            state->scan_phase = kScanComplete;
-        }
-        (void)non_blocking_printf("OK\r\n");
-        return;
-    }
-
-    if (strncmp(line, "GOTO", 4U) != 0 || (line[4] != ' ' && line[4] != '\0'))
-    {
-        (void)non_blocking_printf("ERR 1\r\n");
-        return;
-    }
-
-    const char *argument = &line[4];
-    char *end;
-    const long degrees = strtol(argument, &end, 10);
-    const bool has_number = end != argument;
-    while (*end == ' ')
-    {
-        ++end;
-    }
-
-    const bool valid = state->mode == kSonarStep_Manual && has_number && *end == '\0' && degrees >= 0 &&
-                       degrees <= (long)STEPPER_MAX_ANGLE_DEGREES && Stepper_Goto((uint32_t)degrees);
-    (void)non_blocking_printf(valid ? "OK\r\n" : "ERR 2\r\n");
 }
 
 void CTIMER0_TimebaseCB(uint32_t flags)
@@ -567,14 +517,15 @@ int main(void)
 
             if (!deferredCommand && non_blocking_gets(received_line))
             {
-                if (IsCalibrationSave(received_line))
+                const sonarstep_command_t command = SonarStep_ParseCommand(received_line);
+                if (command.kind == kSonarCommandCalibrationSave)
                 {
-                    if (SaveStartupCalibration(received_line))
+                    if (SaveStartupCalibration(command))
                     {
                         calibrationSetup = false;
                     }
                 }
-                else if (calibrationSetup && strcmp(received_line, "CAL GET") == 0)
+                else if (calibrationSetup && command.kind == kSonarCommandCalibrationGet)
                 {
                     ReplyCalibration();
                 }
@@ -623,7 +574,7 @@ int main(void)
         if (deferredCommand || non_blocking_gets(received_line))
         {
             deferredCommand = false;
-            HandleUartCommand(received_line, &state);
+            HandleUartCommand(SonarStep_ParseCommand(received_line), &state);
         }
 
         if (now != last_scan)
@@ -664,16 +615,8 @@ int main(void)
                 ReadTemperature(&state);
                 const float temperature_c = state.temperature_c;
 
-                uint16_t distance_mm = 0U;
-                if (result == kHcsr04_Echo)
-                {
-                    const float measured_mm =
-                        ((float)echo_us * SoundSpeedMps(temperature_c)) / 2000.0f;
-                    if (measured_mm >= DISTANCE_MIN_MM && measured_mm <= DISTANCE_MAX_MM)
-                    {
-                        distance_mm = (uint16_t)(measured_mm + 0.5f);
-                    }
-                }
+                const uint16_t distance_mm =
+                    result == kHcsr04_Echo ? SonarStep_DistanceMm(echo_us, temperature_c) : 0U;
 
                 (void)DistanceDac_SetSonarDistanceMm(distance_mm);
                 if (state.mode == kSonarStep_Alarm && state.alarm_has_triggered && distance_mm != 0U)

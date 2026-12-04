@@ -18,6 +18,8 @@ include(${board}/board_files.cmake)
 
 mcux_add_source(
     SOURCES led_blinky.c
+            sonarstep_protocol.c
+            sonarstep_protocol.h
 )
 mcux_add_source(
     SOURCES frdmmcxa156/board/peripherals.c

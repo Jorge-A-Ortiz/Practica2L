@@ -1,0 +1,15 @@
+gcc.exe (MinGW.org GCC-6.3.0-1) 6.3.0
+
+> gcc -std=c99 -Wall -Wextra -Werror -O0 -I. -Ifrdmmcxa156/board sonarstep_protocol.c pruebas/unitarias_bonus.c -o sonarstep-unitarias-O0.exe
+Código de salida de GCC: 0
+> sonarstep-unitarias-O0.exe
+Comandos: 32 casos correctos.
+Distancia: 15 casos correctos. Velocidad del sonido: 2 casos correctos.
+Código de salida de la suite: 0
+
+> gcc -std=c99 -Wall -Wextra -Werror -O2 -I. -Ifrdmmcxa156/board sonarstep_protocol.c pruebas/unitarias_bonus.c -o sonarstep-unitarias-O2.exe
+Código de salida de GCC: 0
+> sonarstep-unitarias-O2.exe
+Comandos: 32 casos correctos.
+Distancia: 15 casos correctos. Velocidad del sonido: 2 casos correctos.
+Código de salida de la suite: 0

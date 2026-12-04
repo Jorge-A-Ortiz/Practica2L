@@ -226,4 +226,8 @@ El guardado ocurre durante la inicialización, con el motor detenido. Se alterna
 
 En la prueba en placa, el valor inicial de 4096 se cambió a 4100. La consola devolvió CAL,4100 tras volver a cargar y arrancar el mismo firmware. Luego se restauró el valor de 4096.
 
+### Pruebas unitarias de SonarStep
+
+SonarStep incluye 49 casos de prueba en PC para los comandos UART, la distancia y la velocidad del sonido. [Ejecución de las pruebas unitarias](pruebas/unitarias_bonus.md)
+
 **Bonus opcional después de cerrar los requisitos obligatorios:** perfil trapezoidal del motor (+3), visualizador de radar por UART en PC (+3), configuración en Flash o EEPROM I2C (+2) y pruebas unitarias en PC para comandos y cálculo de distancia (+2). La nota total tiene un máximo de 100.
