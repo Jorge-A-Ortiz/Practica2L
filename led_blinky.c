@@ -38,6 +38,7 @@ typedef enum
     kSonarStep_Startup,
     kSonarStep_Manual,
     kSonarStep_Scan,
+    kSonarStep_Alarm,
     kSonarStep_Fault,
 } sonarstep_mode_t;
 
@@ -46,6 +47,8 @@ typedef enum
     kScanMoving,
     kScanMeasuring,
     kScanComplete,
+    kScanRequestOne,
+    kScanMeasuringOnce,
 } scan_phase_t;
 
 typedef struct
@@ -55,12 +58,13 @@ typedef struct
     uint32_t scan_angle_deg;
     uint8_t consecutive_no_echoes;
     uint32_t last_fault_blink;
+    float temperature_c;
+    bool has_temperature;
+    bool alarm_has_triggered;
+    uint16_t alarm_distance_mm;
 } sonarstep_state_t;
 
 static volatile uint32_t s_tick_ms;
-static volatile bool s_sw3_pending;
-static volatile bool s_sw3_has_irq_time;
-static volatile uint32_t s_sw3_last_irq_ms;
 static uint8_t s_ctimerSubMs;
 
 static void AppendChar(char *buffer, size_t capacity, size_t *length, char value)
@@ -103,6 +107,32 @@ static void AppendTenths(char *buffer, size_t capacity, size_t *length, uint32_t
     AppendUnsigned(buffer, capacity, length, tenths % 10U);
 }
 
+static void AppendCelsiusTenths(char *buffer, size_t capacity, size_t *length, float temperature_c)
+{
+    const bool negative = temperature_c < 0.0f;
+    const uint32_t tenths = (uint32_t)((negative ? -temperature_c : temperature_c) * 10.0f + 0.5f);
+    if (negative && tenths != 0U)
+    {
+        AppendChar(buffer, capacity, length, '-');
+    }
+    AppendTenths(buffer, capacity, length, tenths);
+}
+
+static void ReadTemperature(sonarstep_state_t *state)
+{
+    if (P3T1755_ReadCelsius(&state->temperature_c) != kStatus_Success)
+    {
+        state->temperature_c = 20.0f;
+        (void)non_blocking_printf("AVISO:I2C;20C\r\n");
+    }
+    state->has_temperature = true;
+}
+
+static float SoundSpeedMps(float temperature_c)
+{
+    return 331.3f + 0.606f * temperature_c;
+}
+
 static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint16_t distance_mm,
                                   float temperature_c)
 {
@@ -121,13 +151,7 @@ static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint1
         AppendText(message, sizeof(message), &length, "---");
     }
     AppendChar(message, sizeof(message), &length, ',');
-    const bool negative = temperature_c < 0.0f;
-    const uint32_t tenths = (uint32_t)((negative ? -temperature_c : temperature_c) * 10.0f + 0.5f);
-    if (negative && tenths != 0U)
-    {
-        AppendChar(message, sizeof(message), &length, '-');
-    }
-    AppendTenths(message, sizeof(message), &length, tenths);
+    AppendCelsiusTenths(message, sizeof(message), &length, temperature_c);
     AppendText(message, sizeof(message), &length, "\r\n");
     (void)non_blocking_printf(message);
 }
@@ -165,11 +189,31 @@ static void ShowMeasurementOnLcd(uint32_t angle_deg, uint16_t distance_mm, float
     (void)LCD_QueueLines(in_fault ? "FALLA" : line1, line2);
 }
 
+static void SetAlarmOutput(bool active)
+{
+    if (active == DistanceDac_IsToneMode())
+    {
+        return;
+    }
+    DistanceDac_SetToneMode(active);
+    if (active)
+    {
+        LED_RED_ON();
+        (void)non_blocking_printf("ALARMA ACTIVA\r\n");
+    }
+    else
+    {
+        LED_RED_OFF();
+        (void)non_blocking_printf("ALARMA INACTIVA\r\n");
+    }
+}
+
 static void EnterFault(sonarstep_state_t *state, uint32_t now, bool lcd_ready, const char *message)
 {
     Stepper_StopForFault();
     ManualAngle_Cancel();
     state->mode = kSonarStep_Fault;
+    SetAlarmOutput(false);
     state->last_fault_blink = now;
     LED_RED_ON();
     if (lcd_ready)
@@ -206,7 +250,25 @@ static bool SelectManual(sonarstep_state_t *state)
     {
         Stepper_Stop();
     }
+    SetAlarmOutput(false);
     state->mode = kSonarStep_Manual;
+    return true;
+}
+
+static bool SelectAlarm(sonarstep_state_t *state)
+{
+    if (state->mode == kSonarStep_Fault || Stepper_IsFaultStopped())
+    {
+        return false;
+    }
+    if (state->mode != kSonarStep_Alarm)
+    {
+        Stepper_Stop();
+        ManualAngle_Cancel();
+        state->alarm_has_triggered = false;
+        state->alarm_distance_mm = 0U;
+        state->mode = kSonarStep_Alarm;
+    }
     return true;
 }
 
@@ -220,6 +282,7 @@ static bool StartScan(sonarstep_state_t *state)
     }
 
     ManualAngle_Cancel();
+    SetAlarmOutput(false);
     state->mode = kSonarStep_Scan;
     state->scan_phase = kScanMoving;
     state->scan_angle_deg = 0U;
@@ -236,11 +299,59 @@ static void FinishScanPoint(sonarstep_state_t *state)
     }
 
     const uint32_t next_angle = state->scan_angle_deg + SCAN_STEP_DEG;
-    if (Stepper_Goto(next_angle))
+    if (Stepper_GotoScanPoint(next_angle))
     {
         state->scan_angle_deg = next_angle;
         state->scan_phase = kScanMoving;
     }
+}
+
+static void ReplyTemperature(sonarstep_state_t *state)
+{
+    if (!state->has_temperature)
+    {
+        ReadTemperature(state);
+    }
+    char response[48] = "OK\r\nTEMP,";
+    size_t length = sizeof("OK\r\nTEMP,") - 1U;
+    AppendCelsiusTenths(response, sizeof(response), &length, state->temperature_c);
+    AppendChar(response, sizeof(response), &length, ',');
+    const uint32_t speed_tenths = (uint32_t)(SoundSpeedMps(state->temperature_c) * 10.0f + 0.5f);
+    AppendTenths(response, sizeof(response), &length, speed_tenths);
+    AppendText(response, sizeof(response), &length, "\r\n");
+    (void)non_blocking_printf(response);
+}
+
+static void ReplyStatus(sonarstep_state_t *state)
+{
+    if (!state->has_temperature)
+    {
+        ReadTemperature(state);
+    }
+    const char *mode = "MANUAL";
+    if (state->mode == kSonarStep_Scan)
+    {
+        mode = "BARRIDO";
+    }
+    else if (state->mode == kSonarStep_Alarm)
+    {
+        mode = "ALARMA";
+    }
+    else if (state->mode == kSonarStep_Fault)
+    {
+        mode = "FALLA";
+    }
+    char response[64] = "OK\r\nSTATUS,";
+    size_t length = sizeof("OK\r\nSTATUS,") - 1U;
+    AppendText(response, sizeof(response), &length, mode);
+    AppendChar(response, sizeof(response), &length, ',');
+    AppendTenths(response, sizeof(response), &length, Stepper_GetAngleDegrees() * 10U);
+    AppendChar(response, sizeof(response), &length, ',');
+    AppendUnsigned(response, sizeof(response), &length, ADCThreshold_GetLatest());
+    AppendChar(response, sizeof(response), &length, ',');
+    AppendCelsiusTenths(response, sizeof(response), &length, state->temperature_c);
+    AppendText(response, sizeof(response), &length, "\r\n");
+    (void)non_blocking_printf(response);
 }
 
 static void HandleUartCommand(const char *line, sonarstep_state_t *state)
@@ -259,6 +370,43 @@ static void HandleUartCommand(const char *line, sonarstep_state_t *state)
     if (strcmp(line, "MODE SCAN") == 0)
     {
         (void)non_blocking_printf(StartScan(state) ? "OK\r\n" : "ERR 2\r\n");
+        return;
+    }
+
+    if (strcmp(line, "MODE ALARM") == 0)
+    {
+        (void)non_blocking_printf(SelectAlarm(state) ? "OK\r\n" : "ERR 2\r\n");
+        return;
+    }
+    if (strcmp(line, "MEAS") == 0)
+    {
+        /* A running mode already produces the next fresh CSV measurement. */
+        if (state->mode == kSonarStep_Scan && state->scan_phase == kScanComplete)
+        {
+            state->scan_phase = kScanRequestOne;
+        }
+        (void)non_blocking_printf("OK\r\n");
+        return;
+    }
+    if (strcmp(line, "TEMP") == 0)
+    {
+        ReplyTemperature(state);
+        return;
+    }
+    if (strcmp(line, "STATUS") == 0)
+    {
+        ReplyStatus(state);
+        return;
+    }
+    if (strcmp(line, "STOP") == 0)
+    {
+        Stepper_Stop();
+        ManualAngle_Cancel();
+        if (state->mode == kSonarStep_Scan)
+        {
+            state->scan_phase = kScanComplete;
+        }
+        (void)non_blocking_printf("OK\r\n");
         return;
     }
 
@@ -282,22 +430,6 @@ static void HandleUartCommand(const char *line, sonarstep_state_t *state)
     (void)non_blocking_printf(valid ? "OK\r\n" : "ERR 2\r\n");
 }
 
-void GPIO0_IRQHandler(void)
-{
-    const uint32_t flags = GPIO_PortGetInterruptFlags(BOARD_SW3_GPIO);
-    GPIO_PortClearInterruptFlags(BOARD_SW3_GPIO, flags & (1UL << BOARD_SW3_GPIO_PIN));
-    if ((flags & (1UL << BOARD_SW3_GPIO_PIN)) != 0U)
-    {
-        const uint32_t nowMs = s_tick_ms;
-        if (!s_sw3_has_irq_time || ((nowMs - s_sw3_last_irq_ms) >= 50U))
-        {
-            s_sw3_last_irq_ms = nowMs;
-            s_sw3_has_irq_time = true;
-            s_sw3_pending = true;
-        }
-    }
-}
-
 void CTIMER0_TimebaseCB(uint32_t flags)
 {
     if ((flags & kCTIMER_Match0Flag) != 0U)
@@ -315,6 +447,8 @@ void CTIMER0_TimebaseCB(uint32_t flags)
 int main(void)
 {
     BOARD_InitHardware();
+    /* SW3 is an ISP button. ALARMA owns tone selection at runtime. */
+    GPIO_SetPinInterruptConfig(BOARD_SW3_GPIO, BOARD_SW3_GPIO_PIN, kGPIO_InterruptStatusFlagDisabled);
     LED_RED_OFF();
     /* The motor starts at step zero, using its physical startup position. */
     Stepper_Init();
@@ -373,13 +507,6 @@ int main(void)
             EnterFault(&state, now, lcd_status == kStatus_Success, "FALLA SW2\r\n");
         }
 
-        if (s_sw3_pending)
-        {
-            s_sw3_pending = false;
-            DistanceDac_ToggleMode();
-            (void)non_blocking_printf(DistanceDac_IsToneMode() ? "DAC:tono\r\n" : "DAC:distancia\r\n");
-        }
-
         if (non_blocking_gets(received_line))
         {
             HandleUartCommand(received_line, &state);
@@ -404,8 +531,9 @@ int main(void)
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
             const bool scanning = state.mode == kSonarStep_Scan;
             const bool at_scan_point = scanning && state.scan_phase == kScanMeasuring;
-            /* Discard an outstanding manual shot when entering BARRIDO. */
-            if (result != kHcsr04_Pending && (!scanning || at_scan_point))
+            const bool requested_shot = scanning && state.scan_phase == kScanMeasuringOnce;
+            /* Accept only shots started by the current BARRIDO sequence or MEAS request. */
+            if (result != kHcsr04_Pending && (!scanning || at_scan_point || requested_shot))
             {
                 if (state.mode != kSonarStep_Fault)
                 {
@@ -419,18 +547,14 @@ int main(void)
                     }
                 }
 
-                float temperature_c;
-                if (P3T1755_ReadCelsius(&temperature_c) != kStatus_Success)
-                {
-                    temperature_c = 20.0f;
-                    (void)non_blocking_printf("AVISO:I2C;20C\r\n");
-                }
+                ReadTemperature(&state);
+                const float temperature_c = state.temperature_c;
 
                 uint16_t distance_mm = 0U;
                 if (result == kHcsr04_Echo)
                 {
                     const float measured_mm =
-                        ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 2000.0f;
+                        ((float)echo_us * SoundSpeedMps(temperature_c)) / 2000.0f;
                     if (measured_mm >= DISTANCE_MIN_MM && measured_mm <= DISTANCE_MAX_MM)
                     {
                         distance_mm = (uint16_t)(measured_mm + 0.5f);
@@ -438,34 +562,60 @@ int main(void)
                 }
 
                 (void)DistanceDac_SetSonarDistanceMm(distance_mm);
+                if (state.mode == kSonarStep_Alarm && state.alarm_has_triggered && distance_mm != 0U)
+                {
+                    state.alarm_distance_mm = distance_mm;
+                }
                 PublishMeasurementCsv(last_trigger, trigger_angle_deg, distance_mm, temperature_c);
                 if (lcd_status == kStatus_Success)
                 {
                     ShowMeasurementOnLcd(Stepper_GetAngleDegrees(), distance_mm, temperature_c,
                                          state.mode == kSonarStep_Fault);
                 }
-                if (at_scan_point && state.mode == kSonarStep_Scan)
+                if (state.mode == kSonarStep_Scan)
                 {
-                    FinishScanPoint(&state);
+                    if (at_scan_point)
+                    {
+                        FinishScanPoint(&state);
+                    }
+                    else if (requested_shot)
+                    {
+                        state.scan_phase = kScanComplete;
+                    }
                 }
+            }
+
+            if (state.mode == kSonarStep_Alarm && state.alarm_distance_mm != 0U)
+            {
+                const uint32_t threshold_mm = (uint32_t)ADCThreshold_GetLatest() * 10U;
+                SetAlarmOutput(state.alarm_distance_mm < threshold_mm);
             }
 
             const uint32_t sonar_period_ms =
                 state.mode == kSonarStep_Manual ? SONAR_MANUAL_PERIOD_MS : SONAR_PERIOD_MS;
             if ((now - last_trigger) >= sonar_period_ms &&
                 (state.mode != kSonarStep_Scan ||
+                 state.scan_phase == kScanRequestOne ||
                  (state.scan_phase == kScanMoving && Stepper_HasReachedTarget())) &&
                 Hcsr04_Start())
             {
                 last_trigger = now;
-                if (state.mode == kSonarStep_Scan)
+                trigger_angle_deg = Stepper_GetAngleDegrees();
+                if (state.mode == kSonarStep_Alarm)
                 {
-                    trigger_angle_deg = state.scan_angle_deg;
-                    state.scan_phase = kScanMeasuring;
+                    state.alarm_has_triggered = true;
                 }
-                else
+                else if (state.mode == kSonarStep_Scan)
                 {
-                    trigger_angle_deg = Stepper_GetAngleDegrees();
+                    if (state.scan_phase == kScanMoving)
+                    {
+                        trigger_angle_deg = state.scan_angle_deg;
+                        state.scan_phase = kScanMeasuring;
+                    }
+                    else
+                    {
+                        state.scan_phase = kScanMeasuringOnce;
+                    }
                 }
             }
 
@@ -488,6 +638,13 @@ int main(void)
                     if (StartScan(&state))
                     {
                         (void)non_blocking_printf("Modo: BARRIDO\r\n");
+                    }
+                }
+                else if (key == 'C')
+                {
+                    if (SelectAlarm(&state))
+                    {
+                        (void)non_blocking_printf("Modo: ALARMA\r\n");
                     }
                 }
                 else if (key == 'A' || state.mode == kSonarStep_Manual)

@@ -1,0 +1,20 @@
+[1/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/pin_mux.c.obj
+[2/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/frdmmcxa156/board.c.obj
+[3/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/clock_config.c.obj
+[4/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/non_blocking_uart_rx.c.obj
+[5/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/keypad.c.obj
+[6/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/non_blocking_uart_tx.c.obj
+[7/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/adc_threshold.c.obj
+[8/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/distance_dac.c.obj
+[9/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/manual_angle.c.obj
+[10/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/hcsr04.c.obj
+[11/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/p3t1755.c.obj
+[12/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/stepper.c.obj
+[13/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/led_blinky/hardware_init.c.obj
+[14/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/peripherals.c.obj
+[15/16] Building C object CMakeFiles/Practica2L.dir/frdmmcxa156/board/lcd.c.obj
+[16/16] Building C object CMakeFiles/Practica2L.dir/led_blinky.c.obj
+Archivos C con -Wall -Wextra -Werror verificados: 16
+Advertencias: 0
+Errores: 0
+Código de salida: 0

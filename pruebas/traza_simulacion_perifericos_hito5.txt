@@ -1,0 +1,46 @@
+=== Temperatura ===
+D,1000,0.0,174.7,30.0
+
+I2C simulado: sin ACK
+AVISO:I2C;20C
+
+D,1100,0.0,171.7,20.0
+
+OK
+
+STATUS,MANUAL,0.0,25,20.0
+
+I2C simulado: tiempo de espera agotado
+AVISO:I2C;20C
+
+D,1200,0.0,171.7,20.0
+
+D,1300,0.0,173.2,25.0
+
+OK
+
+STATUS,MANUAL,0.0,25,25.0
+
+D,1400,0.0,173.2,25.0
+
+I2C-01 SIMULADO: aviso, respaldo de 20 C, distancia compensada y recuperacion comprobados.
+
+=== Teclado ===
+Tecla 1: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 2: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 3: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla A: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 4: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 5: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 6: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla B: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 7: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 8: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 9: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla C: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla *: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla 0: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla #: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Tecla D: OK (rebote rechazado, sostenida 1 evento, repeticion 1)
+Confirmacion: 21 a 27 ms desde la entrada estable; 32 eventos esperados, 32 recibidos.
+GPIO-01 SIMULADO: 16/16 teclas; pulsacion doble ambigua rechazada.

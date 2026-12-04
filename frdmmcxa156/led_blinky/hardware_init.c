@@ -19,6 +19,9 @@ void BOARD_InitHardware(void)
     BOARD_InitPins();
     BOARD_InitDebugConsole();
     BOARD_BootClockFRO12M();
+    /* Start the DAC functional clock before initializing DAC0. */
+    CLOCK_AttachClk(kFRO12M_to_DAC0);
+    CLOCK_SetClockDiv(kCLOCK_DivDAC0, 1U);
     BOARD_InitBootPeripherals();
 
     LED_RED_INIT(LOGIC_LED_OFF);

@@ -1,6 +1,7 @@
 #include "distance_dac.h"
 #include "peripherals.h"
 #include "fsl_dac.h"
+#include "fsl_common.h"
 
 #define DAC_CODE_MAX 4095U
 #define DAC_REFERENCE_MV 3300U
@@ -48,9 +49,14 @@ uint16_t DistanceDac_SetSonarDistanceMm(uint16_t sonarDistanceMm)
     return millivolts;
 }
 
-void DistanceDac_ToggleMode(void)
+void DistanceDac_SetToneMode(bool enabled)
 {
-    s_toneMode = !s_toneMode;
+    if (s_toneMode == enabled)
+    {
+        return;
+    }
+    const uint32_t primask = DisableGlobalIRQ();
+    s_toneMode = enabled;
     s_phaseAccumulator = 0U;
     s_phaseIncrement = PHASE_INCREMENT(TONE_LOW_HZ);
     s_sweepSampleCounter = 0U;
@@ -59,6 +65,7 @@ void DistanceDac_ToggleMode(void)
     {
         DAC_SetData(DAC0_PERIPHERAL, s_distanceCode);
     }
+    EnableGlobalIRQ(primask);
 }
 
 bool DistanceDac_IsToneMode(void)

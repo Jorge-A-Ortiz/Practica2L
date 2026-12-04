@@ -19,7 +19,8 @@ enum
     IN4 = 1U << IN4_PIN,
     PHASE_MASK = IN1 | IN2 | IN3 | IN4,
     DEFAULT_STEPS_PER_REVOLUTION = 4096U,
-    STEP_INTERVAL_MS = 6U,
+    MANUAL_STEP_INTERVAL_MS = 6U,
+    SCAN_STEP_INTERVAL_MS = 4U,
 };
 
 static const uint32_t s_halfSteps[] = {
@@ -33,6 +34,7 @@ static volatile uint32_t s_position;
 static volatile uint32_t s_stepsPerRevolution = DEFAULT_STEPS_PER_REVOLUTION;
 static volatile uint32_t s_target;
 static volatile uint32_t s_ticksUntilStep;
+static volatile uint32_t s_stepIntervalMs = MANUAL_STEP_INTERVAL_MS;
 static volatile bool s_faultStopped;
 static volatile uint32_t s_elapsedMs;
 static volatile uint32_t s_lastSw2IrqMs;
@@ -167,7 +169,7 @@ bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution)
     return idle;
 }
 
-bool Stepper_Goto(uint32_t degrees)
+static bool SetTarget(uint32_t degrees, uint32_t intervalMs)
 {
     if (degrees > STEPPER_MAX_ANGLE_DEGREES)
     {
@@ -181,9 +183,20 @@ bool Stepper_Goto(uint32_t degrees)
     {
         /* The shaft must start at the physical zero. */
         s_target = (degrees * s_stepsPerRevolution + 180U) / 360U;
+        s_stepIntervalMs = intervalMs;
     }
     EnableGlobalIRQ(primask);
     return accepted;
+}
+
+bool Stepper_Goto(uint32_t degrees)
+{
+    return SetTarget(degrees, MANUAL_STEP_INTERVAL_MS);
+}
+
+bool Stepper_GotoScanPoint(uint32_t degrees)
+{
+    return SetTarget(degrees, SCAN_STEP_INTERVAL_MS);
 }
 
 bool Stepper_HasReachedTarget(void)
@@ -239,6 +252,6 @@ void Stepper_Tick(void)
     GPIO_PortClear(GPIO3, PHASE_MASK & ~outputs);
     GPIO_PortSet(GPIO3, outputs);
     s_position = forward ? s_position + 1U : s_position - 1U;
-    s_ticksUntilStep = STEP_INTERVAL_MS;
+    s_ticksUntilStep = s_stepIntervalMs;
     EnableGlobalIRQ(primask);
 }

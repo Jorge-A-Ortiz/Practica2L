@@ -21,11 +21,15 @@ bool Stepper_IsFaultStopped(void);
 /* Clear the interlock only after SW2 is released. The old target stays canceled. */
 bool Stepper_ClearFault(void);
 
-/* Set an absolute target from 0 to 180 degrees relative to startup.
- * Returns false for an invalid target or an active fault. */
 uint32_t Stepper_GetStepsPerRevolution(void);
 bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution);
+
+/* Set an absolute target from 0 to 180 degrees relative to startup.
+ * Returns false for an invalid target or an active fault. */
 bool Stepper_Goto(uint32_t degrees);
+
+/* Use the shorter half-step interval for the measured sweep. */
+bool Stepper_GotoScanPoint(uint32_t degrees);
 
 /* True when the target is reached and the final phase has been released. */
 bool Stepper_HasReachedTarget(void);

@@ -9,7 +9,7 @@
 
 **Lenguaje:** C99 o C11
 
-**Estado de implementación:** el firmware parte del ejemplo `led_blinky` de NXP. El mapa recoge las reservas de pines del diseño. Los criterios de cierre y las métricas quedan pendientes de validación en la placa.
+**Estado de implementación:** el firmware parte del ejemplo `led_blinky` de NXP. El mapa recoge los pines del firmware y señala los datos del montaje que quedan por confirmar. Los criterios de cierre y las métricas quedan pendientes de validación en la placa.
 
 ## Objetivo
 
@@ -19,29 +19,27 @@ Construir un radar ultrasónico que oriente un HC-SR04 con un motor paso a paso,
 
 Desconectar la alimentación antes de cambiar el cableado. Compartir GND entre la placa, la fuente del motor, el HC-SR04 y el LCD. Antes de energizar, comprobar que **ninguna señal de 5 V llegue directamente al MCU**.
 
-| Señal                             | Pin del MCU   | Conector físico       | Periférico            | Dirección / conexión                                     |
-| --------------------------------- | ------------- | --------------------- | --------------------- | -------------------------------------------------------- |
-| Consola TX / RX                   | P0_3 / P0_2   | MCU-Link VCOM         | LPUART0               | Salida / entrada                                         |
-| Temperatura SDA / SCL             | P0_16 / P0_17 | P3T1755 U5 integrado  | LPI2C0                | Bus I2C, dirección de 7 bits `0x48`                      |
-| Paro de emergencia                | P1_7          | SW2 integrado         | GPIO, IRQ por flanco  | Entrada                                                  |
-| Estado del sistema                | Por confirmar | LED RGB D12 integrado | GPIO                  | Salidas RGB                                              |
-| Teclado R1 / R2 / R3 / R4         | P2_7 / P2_20 / P3_11 / P3_10 | J3-1 / J3-3 / J3-5 / J3-7 | GPIO | Salidas de escaneo |
-| Teclado C1 / C2 / C3 / C4         | P3_9 / P3_8 / P3_7 / P3_6    | J3-9 / J3-11 / J3-13 / J3-15 | GPIO | Entradas con pull-up |
-| LCD SDA | P3_28 | J5-6 (SDA) | LPI2C3 | Datos bidireccionales mediante adaptación de nivel |
-| LCD SCL | P3_27 | J5-5 (SCL) | LPI2C3 | Reloj I2C mediante adaptación de nivel |
-| LCD VCC / GND | No aplica | J5-7 (5V0) / J5-8 (GND) | Alimentación | 5 V si el módulo es de 5 V; tierra común |
-| HC-SR04 multimodo SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Dirección de 7 bits `0x57`, bus compartido con el LCD |
+| Señal | Pin del MCU | Conector físico | Periférico | Dirección / conexión |
+| --- | --- | --- | --- | --- |
+| Consola TX / RX | P0_3 / P0_2 | MCU-Link VCOM, USB J21 | LPUART0 | Salida / entrada, 115200 8N1 |
+| Temperatura SDA / SCL | P0_16 / P0_17 | P3T1755 U5 integrado, bus accesible en J2-18 / J2-20 | LPI2C0 | Bus I2C bidireccional, dirección de 7 bits 0x48 |
+| Paro de emergencia | P1_7 | SW2 integrado | GPIO1, IRQ por flanco | Entrada activa en bajo |
+| Botón de programación ISP | P0_6 | SW3 integrado | ISPMODE_N | Entrada activa en bajo, reservada para programación |
+| Estado del sistema | P3_12 rojo / P3_13 verde / P3_0 azul | LED RGB D12 integrado | GPIO3 | Salidas activas en bajo. El firmware de FALLA usa el rojo. P3_13 está compartido con IN4 |
+| Teclado R1 / R2 / R3 / R4 | P2_7 / P2_20 / P3_11 / P3_10 | J3-1 / J3-3 / J3-5 / J3-7 | GPIO | Salidas de escaneo |
+| Teclado C1 / C2 / C3 / C4 | P3_9 / P3_8 / P3_7 / P3_6 | J3-9 / J3-11 / J3-13 / J3-15 | GPIO | Entradas con pull-up |
+| LCD SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Datos bidireccionales / reloj maestro. El driver prueba 0x27 y 0x3F |
+| LCD VCC / GND | No aplica | J5-7 (SYS_5V0) / J5-8 (GND) | Alimentación | Salida de 5 V y tierra común, junto a J5-5 (SCL) y J5-6 (SDA) |
+| HC-SR04 TRIG | P3_17 | J1-5 | GPIO3 | Salida de disparo |
+| HC-SR04 ECHO | P1_6 | J1-3 | CTIMER1 CAP0, CT_INP6 | Entrada por divisor resistivo o convertidor de nivel, resolución de 1 µs, timeout de 30 ms |
 | Motor IN1 / IN2 / IN3 / IN4 | P3_16 / P3_15 / P3_14 / P3_13 | J1-7 / J1-9 / J1-11 / J1-13 | GPIO3, tick CTIMER0 | Salidas hacia ULN2003, en bajo al arrancar |
-| Cursor del potenciómetro de 10 kΩ | Por asignar   | Por asignar           | ADC                   | Entrada, extremos a 3.3 V y GND                          |
-| Salida analógica y tono           | Por asignar   | Por asignar           | DAC                   | Salida hacia instrumento, zumbador pasivo o amplificador |
+| Cursor del potenciómetro de 10 kΩ | P1_10 | J4-2 (A0) | ADC1_A8 | Entrada analógica, extremos a 3.3 V y GND |
+| Salida analógica y tono | P2_2 | J2-9 | DAC0_OUT | Salida hacia instrumento o entrada de audio del amplificador |
 
-- **Cableado del teclado:** usar la hilera de pines impares de J3. Desde J3-1, el orden es R1, R2, R3, R4, C1, C2, C3 y C4. Confirmar el orden del conector del teclado con su ficha o con un multímetro en continuidad antes de cablear. [Manual UM12121, figura 16](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=25)
-- Seleccionar el modo I2C según la revisión del ultrasónico. Conectar ECHO/TX/SDA a J5-6 y TRIG/RX/SCL a J5-5, del lado de 3.3 V del adaptador de nivel del LCD, con tierra común y pull-ups a 3.3 V. Confirmar que el módulo sea compatible con la tensión del bus.
-- Alimentar el motor mediante el ULN2003 con 5 V, preferiblemente de una fuente externa. Si se usa el 5 V de la placa, documentar la corriente medida. No usar el pin de 3.3 V para el motor.
-- **LCD HD44780 16×2 con adaptador I2C:** reservar LPI2C3 (P3_28 SDA y P3_27 SCL, J5-6 y J5-5), compartido con el ultrasónico de dirección `0x57`. Bus a 100 kHz, reloj FRO12M de 12 MHz, modo maestro. Confirmar el modelo del expansor y su dirección de 7 bits en placa (habitualmente `0x27` o `0x3F` para PCF8574/PCF8574A). RS, E y D4–D7 se controlan desde el expansor en modo de 4 bits; RW se mantiene en 0 mediante el expansor, no se cablea al MCU. No conectar RW a GND directamente si está unido a una salida del adaptador. Ajustar el contraste con el potenciómetro del módulo.
-- Si el adaptador se alimenta a 5 V, usar un conversor bidireccional I2C de 3.3 V a 5 V con pull-ups al voltaje correspondiente de cada lado; conectar LV a 3.3 V (J6-7, VDD_BOARD en configuración de 3.3 V), HV a 5 V y compartir GND. No conectar SDA/SCL con pull-ups a 5 V directamente al MCU. [Manual UM12121, figura 17](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=26)
-- El equipo solo dispone de un LCD HD44780 con adaptador I2C. El profesor aceptó este montaje para el requisito GPIO-02. El HD44780 opera en modo de 4 bits y el expansor maneja sus señales GPIO.
-- En el Hito 1, completar y contrastar el mapa con el pin mux y el manual de la placa. Para cada señal, registrar el pin del MCU, header y número, periférico y canal, y dirección. Registrar también reloj e IRQ donde correspondan. [Manual UM12121 de NXP](https://www.nxp.com/docs/en/user-manual/UM12121.pdf)
+- El P3T1755 comparte LPI2C0 con J2-18 y J2-20. El firmware usa la dirección de 7 bits 0x48. El valor 0x90 del manual corresponde al byte de dirección con el bit de escritura en cero. El LCD externo ocupa LPI2C3. Ese bus también está disponible en J7 (Pmod), si se instala el conector. [Manual UM12121, diagrama LPI2C](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=18) · [Ficha P3T1755, tabla 4](https://www.nxp.com/docs/en/data-sheet/P3T1755.pdf#page=8)
+- **Cableado del teclado**. Usar la hilera impar de J3. Desde J3-1, el orden es R1, R2, R3, R4, C1, C2, C3 y C4. Confirmar el orden del conector del teclado con su ficha o con un multímetro en continuidad. [Manual UM12121, figuras 16 y 17](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=25)
+- **HC-SR04 y motor**. Mantener la tierra común y adaptar ECHO a 3.3 V antes de llegar a J1-3 si el módulo entrega 5 V. Alimentar el motor mediante el ULN2003 con 5 V, preferiblemente de una fuente externa. Si se usa el 5 V de la placa para el motor, registrar la corriente medida.
+- **LCD HD44780 de 16×2 con adaptador I2C**. El bus funciona a 100 kHz con reloj FRO12M de 12 MHz. El expansor maneja RS, E, D4–D7 en modo de 4 bits y mantiene RW en 0. El profesor aceptó este montaje para GPIO-02. Confirmar en placa qué dirección responde. Si el adaptador usa pull-ups a 5 V, intercalar un convertidor bidireccional entre el lado de 3.3 V del MCU y el lado de 5 V del adaptador.
 
 ## 2. Importación, compilación y carga
 
@@ -88,7 +86,7 @@ En cada relevo, registrar el **responsable, hash del commit, configuración o ca
 
 **Punto de partida:** tick, consola y LCD validados en el Hito 1.
 
-> La versión I2C lee la distancia que calcula el módulo y conserva la lectura de temperatura por separado. El driver usa el formato RCWL-9610 de milésimas de milímetro. Para una revisión que entregue milímetros, compilar con `HCSR04_COUNTS_PER_MM=1`. La captura CTIMER de ECHO y la compensación externa descritas en el plan original requieren verificación aparte para el requisito TMR-01.
+> El firmware actual dispara TRIG por GPIO y captura ECHO con CTIMER1 CAP0. El P3T1755 aporta la temperatura por LPI2C0 para compensar la distancia en el microcontrolador.
 
 1. Montar el HC-SR04 con tierras comunes y el divisor o convertidor de nivel en ECHO. Confirmar el cableado antes de energizar.
 2. Escribir el driver del HC-SR04. Generar TRIG, capturar la subida y la bajada de ECHO con CTIMER a 1 µs de resolución y publicar el ancho del pulso al bucle principal. Si no se completa la captura en 30 ms, publicar una lectura sin eco y habilitar el siguiente disparo.
@@ -193,6 +191,8 @@ D,152540,95.0,---,25.5
 
 ## 6. Pruebas de aceptación y métricas
 
+[Prueba en placa de los comandos UART](pruebas/uart_hito5.md).
+
 | ID   | Prueba en la placa                                          | Resultado esperado                                             |
 | ---- | ----------------------------------------------------------- | -------------------------------------------------------------- |
 | PA-1 | Encender o reiniciar                                        | Bienvenida, temperatura válida y MANUAL en menos de 3 s        |
@@ -209,7 +209,7 @@ Para las mediciones de distancia, usar un objeto plano de al menos 20 × 20 cm, 
 | --- | --------------------------------------------------------------------------- | --------------- | ------- | --------- |
 | M1  | 5 lecturas a 10, 50, 100 y 200 cm. Error promedio respecto a cinta métrica. | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
 | M2  | 20 lecturas a 50 cm. Restar la menor a la mayor.                            | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
-| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | 10,0 Hz medidos con 100 ms. Con 65 ms se esperan 15,38 Hz, pendientes de verificar en placa. [Registro de M3](pruebas/m3_manual_65ms.md) |
+| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | 10,0 Hz medidos con 100 ms. Con 65 ms se esperan 15,38 Hz, pendientes de verificar en placa. [Registro de M3](pruebas/metricas_hito5.md#m3-tasa-de-medición-en-manual) |
 | M4  | 10 idas y vueltas entre 0° y 180°. Medir desviación al regresar a 0°.       | ≤ 1°            | ≤ 3°    | Pendiente |
 | M5  | Cronometrar el barrido de 37 puntos, de 0° a 180°.                          | ≤ 10 s          | ≤ 20 s  | Pendiente |
 | M6  | Enviar 50 comandos, 35 válidos y 15 inválidos, y verificar las respuestas.  | 100 % correctas | ≥ 95 %  | Pendiente |
