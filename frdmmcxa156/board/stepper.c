@@ -33,6 +33,9 @@ static volatile uint32_t s_position;
 static volatile uint32_t s_target;
 static uint32_t s_ticksUntilStep;
 static volatile bool s_emergencyStopped;
+static volatile uint32_t s_elapsedMs;
+static volatile uint32_t s_lastSw2IrqMs;
+static volatile bool s_sw2IrqSeen;
 
 void Stepper_Init(void)
 {
@@ -70,8 +73,14 @@ void BOARD_SW2_IRQ_HANDLER(void)
     const uint32_t mask = 1UL << BOARD_SW2_GPIO_PIN;
     if ((GPIO_GpioGetInterruptFlags(BOARD_SW2_GPIO) & mask) != 0U)
     {
-        Stepper_LatchEmergencyStop();
         GPIO_GpioClearInterruptFlags(BOARD_SW2_GPIO, mask);
+        const uint32_t now = s_elapsedMs;
+        if (!s_sw2IrqSeen || ((now - s_lastSw2IrqMs) >= 50U))
+        {
+            s_lastSw2IrqMs = now;
+            s_sw2IrqSeen = true;
+            Stepper_LatchEmergencyStop();
+        }
     }
     SDK_ISR_EXIT_BARRIER;
 }
@@ -95,6 +104,9 @@ void Stepper_InitEmergencyStop(void)
     RESET_ReleasePeripheralReset(kPORT1_RST_SHIFT_RSTn);
     RESET_ReleasePeripheralReset(kGPIO1_RST_SHIFT_RSTn);
 
+    s_elapsedMs = 0U;
+    s_lastSw2IrqMs = 0U;
+    s_sw2IrqSeen = false;
     DisableIRQ(BOARD_SW2_IRQ);
     PORT_SetPinConfig(PORT1, BOARD_SW2_GPIO_PIN, &portConfig);
     GPIO_PinInit(BOARD_SW2_GPIO, BOARD_SW2_GPIO_PIN, &inputConfig);
@@ -140,6 +152,7 @@ uint32_t Stepper_GetAngleDegrees(void)
 
 void Stepper_Tick(void)
 {
+    ++s_elapsedMs;
     /* The check and coil writes must be indivisible relative to SW2.
      * If SW2 arrives during this short section, its ISR clears the coils
      * as soon as interrupts are restored. CTIMER0 itself remains running. */
