@@ -216,4 +216,14 @@ Para las mediciones de distancia, usar un objeto plano de al menos 20 × 20 cm, 
 
 Guardar los datos crudos en CSV y añadir al README las trazas y el video de demostración cuando estén disponibles. Preparar el informe de hasta 2 páginas con los resultados y la demo en vivo de 10 minutos.
 
+### Calibración persistente del motor
+
+1. Con la placa en reposo, abre la consola UART a 115200 8N1. Envía `CAL GET` para consultar el número de medios pasos por vuelta aplicado.
+2. Mantén pulsada la tecla `D` al reiniciar la placa. Cuando aparezca `CALIBRACION`, suelta `D` y envía `CAL SAVE <pasos>` por UART. El rango aceptado es de 512 a 16384. Usa el valor calibrado para tu motor.
+3. Espera `CAL GUARDADA`. Reinicia la placa y vuelve a enviar `CAL GET` para comprobar que el firmware recuperó el valor.
+
+El guardado ocurre durante la inicialización, con el motor detenido. Se alternan dos sectores de Flash para que una escritura fallida deje disponible la calibración anterior. Una placa sin un registro válido usa 4096 medios pasos por vuelta.
+
+En la prueba en placa, el valor inicial de 4096 se cambió a 4100. La consola devolvió CAL,4100 tras volver a cargar y arrancar el mismo firmware. Luego se restauró el valor de 4096.
+
 **Bonus opcional después de cerrar los requisitos obligatorios:** perfil trapezoidal del motor (+3), visualizador de radar por UART en PC (+3), configuración en Flash o EEPROM I2C (+2) y pruebas unitarias en PC para comandos y cálculo de distancia (+2). La nota total tiene un máximo de 100.

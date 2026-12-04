@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #define STEPPER_MAX_ANGLE_DEGREES 180U
+#define STEPPER_MIN_STEPS_PER_REVOLUTION 512U
+#define STEPPER_MAX_STEPS_PER_REVOLUTION 16384U
 
 void Stepper_Init(void);
 

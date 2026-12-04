@@ -1,0 +1,4 @@
+OK geometría incompatible, sectores vacíos y valores fuera del rango.
+OK persistencia del primer valor y escritura omitida al repetirlo.
+OK recuperación del valor anterior ante borrado fallido, escritura parcial y verificación fallida.
+OK sectores alternos, generación nueva y respaldo ante un registro corrupto.

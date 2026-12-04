@@ -36,10 +36,14 @@ STACK_SIZE = DEFINED(__stack_size__) ? __stack_size__ : 0x0800;
 MEMORY
 {
   m_interrupts          (RX)  : ORIGIN = 0x00000000, LENGTH = 0x00000200
-  m_text                (RX)  : ORIGIN = 0x00000200, LENGTH = 0x0001DE00 /* ends at 0x1E000; remainder reserved for mflash data */
+  m_text                (RX)  : ORIGIN = 0x00000200, LENGTH = 0x0001DE00
+  m_calibration         (R)   : ORIGIN = 0x0001E000, LENGTH = 0x00004000
   m_data                (RW)  : ORIGIN = 0x20000000, LENGTH = 0x0001E000
   m_sramx0              (RW)  : ORIGIN = 0x04000000, LENGTH = 0x00002000
 }
+
+__calibration_flash_start__ = ORIGIN(m_calibration);
+__calibration_flash_end__ = ORIGIN(m_calibration) + LENGTH(m_calibration);
 
 /* Define output sections */
 SECTIONS

@@ -1,0 +1,58 @@
+
+[1-firmware-del-commit-flash]
+RX SonarStep
+RX LCD: error de inicializacion
+RX Modo: MANUAL
+TX CAL GET
+RX OK
+RX CAL,4096
+TX CAL SAVE 4100
+RX ERR 2
+RX CAL: SOLO EN ARRANQUE
+TX CAL GET
+RX OK
+RX CAL,4096
+
+[2-validacion-y-guardado]
+RX SonarStep
+TX CAL SAVE 511
+RX LCD: error de inicializacion
+RX ERR 2
+TX CAL SAVE 16385
+RX ERR 2
+TX CAL SAVE 4100
+RX OK
+RX CAL GUARDADA
+RX Modo: MANUAL
+TX CAL GET
+RX OK
+RX CAL,4100
+
+[3-comprobacion-de-persistencia]
+RX SonarStep
+RX LCD: error de inicializacion
+RX Modo: MANUAL
+TX CAL GET
+RX OK
+RX CAL,4100
+
+[4-restauracion-del-valor-inicial]
+RX SonarStep
+TX CAL SAVE 4096
+RX LCD: error de inicializacion
+RX OK
+RX CAL GUARDADA
+RX Modo: MANUAL
+TX CAL GET
+RX OK
+RX CAL,4096
+
+[5-restauracion-del-firmware-integrado]
+RX SonarStep
+RX LCD: error de inicializacion
+RX Modo: MANUAL
+TX CAL GET
+RX OK
+RX CAL,4096
+
+Resultado: persistencia confirmada y valor inicial restaurado.

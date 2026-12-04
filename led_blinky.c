@@ -15,6 +15,7 @@
 #include "keypad.h"
 #include "manual_angle.h"
 #include "stepper.h"
+#include "calibration_store.h"
 #include "lcd.h"
 #include "non_blocking_uart_rx.h"
 #include "non_blocking_uart_tx.h"
@@ -25,6 +26,7 @@
 #include <string.h>
 
 #define WELCOME_DURATION_MS 1000U
+#define CALIBRATION_SETUP_MS 15000U
 #define SONAR_MANUAL_PERIOD_MS 65U
 #define SONAR_PERIOD_MS 100U
 #define SCAN_STEP_DEG 5U
@@ -354,8 +356,60 @@ static void ReplyStatus(sonarstep_state_t *state)
     (void)non_blocking_printf(response);
 }
 
+static bool IsCalibrationSave(const char *line)
+{
+    return strncmp(line, "CAL SAVE", 8U) == 0 && (line[8] == ' ' || line[8] == '\0');
+}
+
+static void ReplyCalibration(void)
+{
+    char response[32] = "OK\r\nCAL,";
+    size_t length = sizeof("OK\r\nCAL,") - 1U;
+    AppendUnsigned(response, sizeof(response), &length, Stepper_GetStepsPerRevolution());
+    AppendText(response, sizeof(response), &length, "\r\n");
+    (void)non_blocking_printf(response);
+}
+
+static bool SaveStartupCalibration(const char *line)
+{
+    char *end;
+    const char *argument = &line[8];
+    const long steps = strtol(argument, &end, 10);
+    const bool hasNumber = end != argument;
+    while (*end == ' ')
+    {
+        ++end;
+    }
+    if (!hasNumber || *end != '\0' || steps < (long)STEPPER_MIN_STEPS_PER_REVOLUTION ||
+        steps > (long)STEPPER_MAX_STEPS_PER_REVOLUTION || Stepper_IsFaultStopped())
+    {
+        (void)non_blocking_printf("ERR 2\r\n");
+        return false;
+    }
+    if (CalibrationStore_SaveSteps((uint32_t)steps) != kStatus_Success)
+    {
+        (void)non_blocking_printf("ERR 2\r\nAVISO:FLASH\r\n");
+        return false;
+    }
+
+    (void)Stepper_SetStepsPerRevolution((uint32_t)steps);
+    (void)non_blocking_printf("OK\r\nCAL GUARDADA\r\n");
+    return true;
+}
+
 static void HandleUartCommand(const char *line, sonarstep_state_t *state)
 {
+    if (strcmp(line, "CAL GET") == 0)
+    {
+        ReplyCalibration();
+        return;
+    }
+    if (IsCalibrationSave(line))
+    {
+        (void)non_blocking_printf("ERR 2\r\nCAL: SOLO EN ARRANQUE\r\n");
+        return;
+    }
+
     if (strcmp(line, "RESET") == 0)
     {
         (void)non_blocking_printf(RecoverManual(state) ? "OK\r\n" : "ERR 2\r\n");
@@ -452,6 +506,12 @@ int main(void)
     LED_RED_OFF();
     /* The motor starts at step zero, using its physical startup position. */
     Stepper_Init();
+    const status_t calibrationStatus = CalibrationStore_Init();
+    uint32_t savedSteps;
+    if (calibrationStatus == kStatus_Success && CalibrationStore_LoadSteps(&savedSteps))
+    {
+        (void)Stepper_SetStepsPerRevolution(savedSteps);
+    }
     if (!non_blocking_uart_init())
     {
         while (1) { }
@@ -471,6 +531,10 @@ int main(void)
     const status_t lcd_status = LCD_Init();
     const uint32_t welcome_started = s_tick_ms;
     (void)non_blocking_printf("SonarStep\r\n");
+    if (calibrationStatus != kStatus_Success)
+    {
+        (void)non_blocking_printf("AVISO:FLASH\r\n");
+    }
     if (lcd_status != kStatus_Success)
     {
         (void)non_blocking_printf("LCD: error de inicializacion\r\n");
@@ -482,14 +546,63 @@ int main(void)
     uint32_t last_trigger = last_scan;
     uint32_t trigger_angle_deg = 0U;
     uint32_t last_adc_sample = last_scan;
+    bool calibrationSetup = false;
+    bool calibrationPrompted = false;
+    bool deferredCommand = false;
 
     while (1)
     {
         const uint32_t now = s_tick_ms;
         if (state.mode == kSonarStep_Startup)
         {
-            if ((now - welcome_started) < WELCOME_DURATION_MS)
+            const uint32_t elapsed = now - welcome_started;
+            if (now != last_scan)
             {
+                last_scan = now;
+                if (Keypad_Poll(now) == 'D' && elapsed < WELCOME_DURATION_MS)
+                {
+                    calibrationSetup = true;
+                }
+            }
+
+            if (!deferredCommand && non_blocking_gets(received_line))
+            {
+                if (IsCalibrationSave(received_line))
+                {
+                    if (SaveStartupCalibration(received_line))
+                    {
+                        calibrationSetup = false;
+                    }
+                }
+                else if (calibrationSetup && strcmp(received_line, "CAL GET") == 0)
+                {
+                    ReplyCalibration();
+                }
+                else if (calibrationSetup)
+                {
+                    (void)non_blocking_printf("ERR 2\r\n");
+                }
+                else
+                {
+                    deferredCommand = true;
+                }
+            }
+
+            if (elapsed < WELCOME_DURATION_MS)
+            {
+                continue;
+            }
+            if (calibrationSetup && elapsed < CALIBRATION_SETUP_MS && !Stepper_IsFaultStopped())
+            {
+                if (!calibrationPrompted)
+                {
+                    (void)non_blocking_printf("CAL: ENVIE CAL SAVE <PASOS>\r\n");
+                    if (lcd_status == kStatus_Success)
+                    {
+                        (void)LCD_QueueLines("CALIBRACION", "CAL SAVE por UART");
+                    }
+                    calibrationPrompted = true;
+                }
                 continue;
             }
 
@@ -507,8 +620,9 @@ int main(void)
             EnterFault(&state, now, lcd_status == kStatus_Success, "FALLA SW2\r\n");
         }
 
-        if (non_blocking_gets(received_line))
+        if (deferredCommand || non_blocking_gets(received_line))
         {
+            deferredCommand = false;
             HandleUartCommand(received_line, &state);
         }
 

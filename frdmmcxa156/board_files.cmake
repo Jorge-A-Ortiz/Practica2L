@@ -61,7 +61,7 @@ mcux_add_include(
 )
 
 
-# Reserve internal Flash from 0x1E000 onward for mflash persistence.
+# Use the Flash layout with two sectors reserved for calibration.
 mcux_remove_armgcc_linker_script(
     BASE_PATH ${SdkRootDirPath}
     TARGETS debug release

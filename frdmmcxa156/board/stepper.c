@@ -162,7 +162,11 @@ uint32_t Stepper_GetStepsPerRevolution(void)
 
 bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution)
 {
-    if (stepsPerRevolution < 512U || stepsPerRevolution > 16384U) return false;
+    if (stepsPerRevolution < STEPPER_MIN_STEPS_PER_REVOLUTION ||
+        stepsPerRevolution > STEPPER_MAX_STEPS_PER_REVOLUTION)
+    {
+        return false;
+    }
     const uint32_t primask = DisableGlobalIRQ();
     const bool idle = !s_faultStopped && s_position == s_target && s_ticksUntilStep == 0U;
     if (idle) s_stepsPerRevolution = stepsPerRevolution;
