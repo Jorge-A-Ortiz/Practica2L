@@ -15,7 +15,7 @@ static uint8_t s_phaseStep=1U;
 static bool s_sweepUp=true;
 
 void DistanceDac_Init(void){s_toneMode=false;s_phase=0U;s_sweepTicks=0U;s_distanceCode=0U;DAC_SetData(DAC0_PERIPHERAL,0U);}
-uint16_t DistanceDac_SetDistanceMm(uint16_t mm){uint16_t mv=(mm>3000U)?3000U:mm;s_distanceCode=(uint16_t)(((uint32_t)mv*DAC_CODE_MAX+DAC_REFERENCE_MV/2U)/DAC_REFERENCE_MV);if(!s_toneMode)DAC_SetData(DAC0_PERIPHERAL,s_distanceCode);return mv;}
+uint16_t DistanceDac_SetSonarDistanceMm(uint16_t sonarDistanceMm){uint16_t mv=(sonarDistanceMm>3000U)?3000U:sonarDistanceMm;s_distanceCode=(uint16_t)(((uint32_t)mv*DAC_CODE_MAX+DAC_REFERENCE_MV/2U)/DAC_REFERENCE_MV);if(!s_toneMode)DAC_SetData(DAC0_PERIPHERAL,s_distanceCode);return mv;}
 void DistanceDac_ToggleMode(void){s_toneMode=!s_toneMode;s_phase=0U;s_sweepTicks=0U;s_phaseStep=1U;s_sweepUp=true;if(!s_toneMode)DAC_SetData(DAC0_PERIPHERAL,s_distanceCode);}
 bool DistanceDac_IsToneMode(void){return s_toneMode;}
 void DistanceDac_Tick(void){if(!s_toneMode)return;DAC_SetData(DAC0_PERIPHERAL,s_sine[s_phase]);s_phase=(uint8_t)((s_phase+s_phaseStep)&(SINE_SAMPLES-1U));if(++s_sweepTicks>=2000U){s_sweepTicks=0U;if(s_sweepUp){if(s_phaseStep>=4U)s_sweepUp=false;else ++s_phaseStep;}else{if(s_phaseStep<=1U)s_sweepUp=true;else --s_phaseStep;}}}

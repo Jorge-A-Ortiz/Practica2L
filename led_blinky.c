@@ -249,7 +249,7 @@ int main(void)
                 const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
                 AppendText(line2, sizeof(line2), &lcd_length, "D:");
 
-                uint16_t distance_mm = 0U;
+                uint16_t sonar_distance_mm = 0U;
                 AppendText(message, sizeof(message), &length, " UMBRAL:");
                 AppendUnsigned(message, sizeof(message), &length, alarm_threshold_cm);
                 AppendText(message, sizeof(message), &length, "cm D:");
@@ -259,14 +259,14 @@ int main(void)
                         ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
                     if ((distance_cm >= 2.0f) && (distance_cm <= 400.0f))
                     {
-                        distance_mm = (uint16_t)(distance_cm * 10.0f + 0.5f);
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_mm / 10U);
+                        sonar_distance_mm = (uint16_t)(distance_cm * 10.0f + 0.5f);
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, sonar_distance_mm / 10U);
                         AppendChar(line2, sizeof(line2), &lcd_length, '.');
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, distance_mm % 10U);
+                        AppendUnsigned(line2, sizeof(line2), &lcd_length, sonar_distance_mm % 10U);
                         AppendText(line2, sizeof(line2), &lcd_length, "cm");
-                        AppendUnsigned(message, sizeof(message), &length, distance_mm / 10U);
+                        AppendUnsigned(message, sizeof(message), &length, sonar_distance_mm / 10U);
                         AppendChar(message, sizeof(message), &length, '.');
-                        AppendUnsigned(message, sizeof(message), &length, distance_mm % 10U);
+                        AppendUnsigned(message, sizeof(message), &length, sonar_distance_mm % 10U);
                         AppendText(message, sizeof(message), &length, " cm ECHO:");
                         AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
                         AppendText(message, sizeof(message), &length, " us");
@@ -284,7 +284,7 @@ int main(void)
                     AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
                     AppendText(message, sizeof(message), &length, "---.-cm ECHO:--- us sin eco");
                 }
-                const uint16_t dac_millivolts = DistanceDac_SetDistanceMm(distance_mm);
+                const uint16_t dac_millivolts = DistanceDac_SetSonarDistanceMm(sonar_distance_mm);
                 AppendText(message, sizeof(message), &length, " DAC:");
                 AppendUnsigned(message, sizeof(message), &length, dac_millivolts);
                 AppendText(message, sizeof(message), &length, "mV\r\n");

@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 void DistanceDac_Init(void);
-uint16_t DistanceDac_SetDistanceMm(uint16_t distanceMm);
+uint16_t DistanceDac_SetSonarDistanceMm(uint16_t sonarDistanceMm);
 void DistanceDac_ToggleMode(void);
 bool DistanceDac_IsToneMode(void);
 /* Call at 8 kHz from CTIMER ISR to synthesize a swept sine tone. */
