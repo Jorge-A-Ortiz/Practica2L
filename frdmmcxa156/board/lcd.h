@@ -3,7 +3,7 @@
 
 #include "fsl_common.h"
 
-/* Blocking initialization only: displays SonarStep / Modo: MANUAL. */
+/* Blocking initialization only: displays the SonarStep welcome screen. */
 status_t LCD_Init(void);
 
 /* Submit the latest two lines (16 characters, padded with spaces).
