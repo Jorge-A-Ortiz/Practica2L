@@ -11,6 +11,9 @@ void Stepper_Init(void);
 /* Configure SW2 (P1_7), after Hcsr04_Init and before starting CTIMER0. */
 void Stepper_InitEmergencyStop(void);
 
+/* Cancel motion and cut the coils. Preserves the current fault interlock. */
+void Stepper_Stop(void);
+
 /* Cut the coils and cancel motion until the fault is explicitly cleared. */
 void Stepper_StopForFault(void);
 bool Stepper_IsFaultStopped(void);
@@ -21,6 +24,9 @@ bool Stepper_ClearFault(void);
 /* Set an absolute target from 0 to 180 degrees relative to startup.
  * Returns false for an invalid target or an active fault. */
 bool Stepper_Goto(uint32_t degrees);
+
+/* True when the target is reached and the final phase has been released. */
+bool Stepper_HasReachedTarget(void);
 
 /* Read the estimated current angle (rounded degrees), based on executed steps. */
 uint32_t Stepper_GetAngleDegrees(void);
