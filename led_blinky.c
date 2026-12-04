@@ -26,6 +26,7 @@
 
 #define WELCOME_DURATION_MS 1000U
 #define SONAR_PERIOD_MS 100U
+#define SCAN_STEP_DEG 5U
 #define NO_ECHO_FAULT_COUNT 5U
 #define FAULT_LED_TOGGLE_MS 500U
 #define DISTANCE_MIN_MM 20U
@@ -35,12 +36,22 @@ typedef enum
 {
     kSonarStep_Startup,
     kSonarStep_Manual,
+    kSonarStep_Scan,
     kSonarStep_Fault,
 } sonarstep_mode_t;
+
+typedef enum
+{
+    kScanMoving,
+    kScanMeasuring,
+    kScanComplete,
+} scan_phase_t;
 
 typedef struct
 {
     sonarstep_mode_t mode;
+    scan_phase_t scan_phase;
+    uint32_t scan_angle_deg;
     uint8_t consecutive_no_echoes;
     uint32_t last_fault_blink;
 } sonarstep_state_t;
@@ -184,6 +195,53 @@ static bool RecoverManual(sonarstep_state_t *state)
     return true;
 }
 
+static bool SelectManual(sonarstep_state_t *state)
+{
+    if (state->mode == kSonarStep_Fault)
+    {
+        return false;
+    }
+    if (state->mode == kSonarStep_Scan)
+    {
+        Stepper_Stop();
+    }
+    state->mode = kSonarStep_Manual;
+    return true;
+}
+
+static bool StartScan(sonarstep_state_t *state)
+{
+    if (state->mode == kSonarStep_Fault ||
+        (state->mode == kSonarStep_Scan && state->scan_phase != kScanComplete) ||
+        !Stepper_Goto(0U))
+    {
+        return false;
+    }
+
+    ManualAngle_Cancel();
+    state->mode = kSonarStep_Scan;
+    state->scan_phase = kScanMoving;
+    state->scan_angle_deg = 0U;
+    return true;
+}
+
+static void FinishScanPoint(sonarstep_state_t *state)
+{
+    if (state->scan_angle_deg == STEPPER_MAX_ANGLE_DEGREES)
+    {
+        state->scan_phase = kScanComplete;
+        (void)non_blocking_printf("FIN BARRIDO\r\n");
+        return;
+    }
+
+    const uint32_t next_angle = state->scan_angle_deg + SCAN_STEP_DEG;
+    if (Stepper_Goto(next_angle))
+    {
+        state->scan_angle_deg = next_angle;
+        state->scan_phase = kScanMoving;
+    }
+}
+
 static void HandleUartCommand(const char *line, sonarstep_state_t *state)
 {
     if (strcmp(line, "RESET") == 0)
@@ -194,7 +252,12 @@ static void HandleUartCommand(const char *line, sonarstep_state_t *state)
 
     if (strcmp(line, "MODE MAN") == 0)
     {
-        (void)non_blocking_printf(state->mode == kSonarStep_Manual ? "OK\r\n" : "ERR 2\r\n");
+        (void)non_blocking_printf(SelectManual(state) ? "OK\r\n" : "ERR 2\r\n");
+        return;
+    }
+    if (strcmp(line, "MODE SCAN") == 0)
+    {
+        (void)non_blocking_printf(StartScan(state) ? "OK\r\n" : "ERR 2\r\n");
         return;
     }
 
@@ -338,7 +401,10 @@ int main(void)
 
             uint32_t echo_us;
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
-            if (result != kHcsr04_Pending)
+            const bool scanning = state.mode == kSonarStep_Scan;
+            const bool at_scan_point = scanning && state.scan_phase == kScanMeasuring;
+            /* Discard an outstanding manual shot when entering BARRIDO. */
+            if (result != kHcsr04_Pending && (!scanning || at_scan_point))
             {
                 if (state.mode != kSonarStep_Fault)
                 {
@@ -377,12 +443,27 @@ int main(void)
                     ShowMeasurementOnLcd(Stepper_GetAngleDegrees(), distance_mm, temperature_c,
                                          state.mode == kSonarStep_Fault);
                 }
+                if (at_scan_point && state.mode == kSonarStep_Scan)
+                {
+                    FinishScanPoint(&state);
+                }
             }
 
-            if ((now - last_trigger) >= SONAR_PERIOD_MS && Hcsr04_Start())
+            if ((now - last_trigger) >= SONAR_PERIOD_MS &&
+                (state.mode != kSonarStep_Scan ||
+                 (state.scan_phase == kScanMoving && Stepper_HasReachedTarget())) &&
+                Hcsr04_Start())
             {
                 last_trigger = now;
-                trigger_angle_deg = Stepper_GetAngleDegrees();
+                if (state.mode == kSonarStep_Scan)
+                {
+                    trigger_angle_deg = state.scan_angle_deg;
+                    state.scan_phase = kScanMeasuring;
+                }
+                else
+                {
+                    trigger_angle_deg = Stepper_GetAngleDegrees();
+                }
             }
 
             if (lcd_status == kStatus_Success)
@@ -399,8 +480,19 @@ int main(void)
                         (void)non_blocking_printf("Modo: MANUAL\r\n");
                     }
                 }
-                else
+                else if (key == 'B')
                 {
+                    if (StartScan(&state))
+                    {
+                        (void)non_blocking_printf("Modo: BARRIDO\r\n");
+                    }
+                }
+                else if (key == 'A' || state.mode == kSonarStep_Manual)
+                {
+                    if (key == 'A')
+                    {
+                        (void)SelectManual(&state);
+                    }
                     ManualAngle_HandleKey(key);
                     char response[4] = {key, '\r', '\n', '\0'};
                     (void)non_blocking_printf(response);

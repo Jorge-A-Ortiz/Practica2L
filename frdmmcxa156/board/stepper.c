@@ -31,7 +31,7 @@ static const uint32_t s_halfSteps[] = {
 static uint32_t s_phase;
 static volatile uint32_t s_position;
 static volatile uint32_t s_target;
-static uint32_t s_ticksUntilStep;
+static volatile uint32_t s_ticksUntilStep;
 static volatile bool s_faultStopped;
 static volatile uint32_t s_elapsedMs;
 static volatile uint32_t s_lastSw2IrqMs;
@@ -52,13 +52,26 @@ void Stepper_Init(void)
     }
 }
 
+/* Call from a critical section shared with the step timer. */
+static void CancelMotion(void)
+{
+    GPIO_PortClear(GPIO3, PHASE_MASK);
+    s_target = s_position;
+    s_ticksUntilStep = 0U;
+}
+
+void Stepper_Stop(void)
+{
+    const uint32_t primask = DisableGlobalIRQ();
+    CancelMotion();
+    EnableGlobalIRQ(primask);
+}
+
 void Stepper_StopForFault(void)
 {
     const uint32_t primask = DisableGlobalIRQ();
     s_faultStopped = true;
-    GPIO_PortClear(GPIO3, PHASE_MASK);
-    s_target = s_position;
-    s_ticksUntilStep = 0U;
+    CancelMotion();
     EnableGlobalIRQ(primask);
 }
 
@@ -155,6 +168,14 @@ bool Stepper_Goto(uint32_t degrees)
     }
     EnableGlobalIRQ(primask);
     return accepted;
+}
+
+bool Stepper_HasReachedTarget(void)
+{
+    const uint32_t primask = DisableGlobalIRQ();
+    const bool ready = !s_faultStopped && s_position == s_target && s_ticksUntilStep == 0U;
+    EnableGlobalIRQ(primask);
+    return ready;
 }
 
 uint32_t Stepper_GetAngleDegrees(void)
