@@ -23,6 +23,8 @@ bool Stepper_ClearFault(void);
 
 /* Set an absolute target from 0 to 180 degrees relative to startup.
  * Returns false for an invalid target or an active fault. */
+uint32_t Stepper_GetStepsPerRevolution(void);
+bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution);
 bool Stepper_Goto(uint32_t degrees);
 
 /* True when the target is reached and the final phase has been released. */

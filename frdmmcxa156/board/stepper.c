@@ -18,7 +18,7 @@ enum
     IN3 = 1U << IN3_PIN,
     IN4 = 1U << IN4_PIN,
     PHASE_MASK = IN1 | IN2 | IN3 | IN4,
-    HALF_STEPS_PER_REVOLUTION = 4096U,
+    DEFAULT_STEPS_PER_REVOLUTION = 4096U,
     STEP_INTERVAL_MS = 6U,
 };
 
@@ -30,6 +30,7 @@ static const uint32_t s_halfSteps[] = {
 
 static uint32_t s_phase;
 static volatile uint32_t s_position;
+static volatile uint32_t s_stepsPerRevolution = DEFAULT_STEPS_PER_REVOLUTION;
 static volatile uint32_t s_target;
 static volatile uint32_t s_ticksUntilStep;
 static volatile bool s_faultStopped;
@@ -151,6 +152,21 @@ void Stepper_InitEmergencyStop(void)
     EnableIRQ(BOARD_SW2_IRQ);
 }
 
+uint32_t Stepper_GetStepsPerRevolution(void)
+{
+    return s_stepsPerRevolution;
+}
+
+bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution)
+{
+    if (stepsPerRevolution < 512U || stepsPerRevolution > 16384U) return false;
+    const uint32_t primask = DisableGlobalIRQ();
+    const bool idle = !s_faultStopped && s_position == s_target && s_ticksUntilStep == 0U;
+    if (idle) s_stepsPerRevolution = stepsPerRevolution;
+    EnableGlobalIRQ(primask);
+    return idle;
+}
+
 bool Stepper_Goto(uint32_t degrees)
 {
     if (degrees > STEPPER_MAX_ANGLE_DEGREES)
@@ -164,7 +180,7 @@ bool Stepper_Goto(uint32_t degrees)
     if (accepted)
     {
         /* The shaft must start at the physical zero. */
-        s_target = (degrees * HALF_STEPS_PER_REVOLUTION + 180U) / 360U;
+        s_target = (degrees * s_stepsPerRevolution + 180U) / 360U;
     }
     EnableGlobalIRQ(primask);
     return accepted;
@@ -182,7 +198,7 @@ uint32_t Stepper_GetAngleDegrees(void)
 {
     /* Single aligned 32-bit snapshot of the position written by the timer ISR. */
     const uint32_t steps = s_position;
-    return (steps * 360U + HALF_STEPS_PER_REVOLUTION / 2U) / HALF_STEPS_PER_REVOLUTION;
+    return (steps * 360U + s_stepsPerRevolution / 2U) / s_stepsPerRevolution;
 }
 
 void Stepper_Tick(void)

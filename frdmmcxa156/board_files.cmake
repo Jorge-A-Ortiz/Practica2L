@@ -42,6 +42,8 @@ mcux_add_source(
             board/stepper.h
             board/manual_angle.c
             board/manual_angle.h
+            board/calibration_store.c
+            board/calibration_store.h
 )
 
 mcux_add_include(
@@ -58,3 +60,15 @@ mcux_add_include(
     INCLUDES led_blinky
 )
 
+
+# Reserve internal Flash from 0x1E000 onward for mflash persistence.
+mcux_remove_armgcc_linker_script(
+    BASE_PATH ${SdkRootDirPath}
+    TARGETS debug release
+    LINKER ${device_root}/MCX/MCXA/MCXA156/gcc/MCXA156_flash.ld
+)
+mcux_add_armgcc_linker_script(
+    BASE_PATH ${CMAKE_CURRENT_LIST_DIR}
+    TARGETS debug release
+    LINKER linker/MCXA156_flash.ld
+)
