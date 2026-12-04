@@ -25,7 +25,7 @@
 #include <string.h>
 
 #define WELCOME_DURATION_MS 1000U
-#define TELEMETRY_PERIOD_MS 100U
+#define SONAR_PERIOD_MS 100U
 #define DISTANCE_MIN_MM 20U
 #define DISTANCE_MAX_MM 4000U
 
@@ -74,31 +74,72 @@ static void AppendUnsigned(char *buffer, size_t capacity, size_t *length, uint32
     }
 }
 
-static void AppendTemperature(char *buffer, size_t capacity, size_t *length, float temperature_c, bool lcd)
+static void AppendTenths(char *buffer, size_t capacity, size_t *length, uint32_t tenths)
 {
+    AppendUnsigned(buffer, capacity, length, tenths / 10U);
+    AppendChar(buffer, capacity, length, '.');
+    AppendUnsigned(buffer, capacity, length, tenths % 10U);
+}
+
+static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint16_t distance_mm,
+                                  float temperature_c)
+{
+    char message[48] = "D,";
+    size_t length = 2U;
+    AppendUnsigned(message, sizeof(message), &length, trigger_ms);
+    AppendChar(message, sizeof(message), &length, ',');
+    AppendTenths(message, sizeof(message), &length, angle_deg * 10U);
+    AppendChar(message, sizeof(message), &length, ',');
+    if (distance_mm != 0U)
+    {
+        AppendTenths(message, sizeof(message), &length, distance_mm);
+    }
+    else
+    {
+        AppendText(message, sizeof(message), &length, "---");
+    }
+    AppendChar(message, sizeof(message), &length, ',');
+    const bool negative = temperature_c < 0.0f;
+    const uint32_t tenths = (uint32_t)((negative ? -temperature_c : temperature_c) * 10.0f + 0.5f);
+    if (negative && tenths != 0U)
+    {
+        AppendChar(message, sizeof(message), &length, '-');
+    }
+    AppendTenths(message, sizeof(message), &length, tenths);
+    AppendText(message, sizeof(message), &length, "\r\n");
+    (void)non_blocking_printf(message);
+}
+
+static void ShowMeasurementOnLcd(uint32_t angle_deg, uint16_t distance_mm, float temperature_c)
+{
+    char line1[17] = "T:";
+    char line2[17] = "D:";
+    size_t length = 2U;
     const bool negative = temperature_c < 0.0f;
     const uint32_t hundredths =
         (uint32_t)((negative ? -temperature_c : temperature_c) * 100.0f + 0.5f);
 
-    AppendChar(buffer, capacity, length, negative ? '-' : '+');
-    AppendUnsigned(buffer, capacity, length, hundredths / 100U);
-    AppendChar(buffer, capacity, length, '.');
-    if ((hundredths % 100U) < 10U)
+    AppendChar(line1, sizeof(line1), &length, negative ? '-' : '+');
+    AppendTenths(line1, sizeof(line1), &length, hundredths / 10U);
+    AppendUnsigned(line1, sizeof(line1), &length, hundredths % 10U);
+    /* HD44780 A00 character ROM uses a single byte for the degree sign. */
+    AppendChar(line1, sizeof(line1), &length, (char)0xDF);
+    AppendChar(line1, sizeof(line1), &length, 'C');
+
+    length = 2U;
+    if (distance_mm != 0U)
     {
-        AppendChar(buffer, capacity, length, '0');
-    }
-    AppendUnsigned(buffer, capacity, length, hundredths % 100U);
-    if (lcd)
-    {
-        /* HD44780 A00 character ROM uses a single byte for the degree sign. */
-        AppendChar(buffer, capacity, length, (char)0xDF);
-        AppendChar(buffer, capacity, length, 'C');
+        AppendTenths(line2, sizeof(line2), &length, distance_mm);
+        AppendText(line2, sizeof(line2), &length, "cm");
     }
     else
     {
-        /* Preserve the existing UTF-8 UART temperature format. */
-        AppendText(buffer, capacity, length, "\xC2\xB0\x43");
+        AppendText(line2, sizeof(line2), &length, "---.-cm");
     }
+    AppendText(line2, sizeof(line2), &length, " A:");
+    AppendUnsigned(line2, sizeof(line2), &length, angle_deg);
+    AppendChar(line2, sizeof(line2), &length, (char)0xDF);
+    (void)LCD_QueueLines(line1, line2);
 }
 
 static void HandleUartCommand(const char *line)
@@ -195,12 +236,9 @@ int main(void)
     sonarstep_mode_t mode = kSonarStep_Startup;
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = welcome_started;
-    uint32_t last_telemetry = last_scan;
-    uint32_t latest_echo_us = 0U;
     uint32_t last_trigger = last_scan;
+    uint32_t trigger_angle_deg = 0U;
     uint32_t last_adc_sample = last_scan;
-    uint16_t alarm_threshold_cm = ADC_THRESHOLD_MIN_CM;
-    hcsr04_result_t latest_sonar_result = kHcsr04_Pending;
 
     while (1)
     {
@@ -213,9 +251,7 @@ int main(void)
             }
 
             mode = kSonarStep_Manual;
-            last_telemetry = now;
-            last_trigger = now;
-            (void)Hcsr04_Start();
+            last_trigger = now - SONAR_PERIOD_MS;
             (void)non_blocking_printf("Modo: MANUAL\r\n");
             if (lcd_status == kStatus_Success)
             {
@@ -242,108 +278,41 @@ int main(void)
             {
                 if (ADCThreshold_Start()) last_adc_sample = now;
             }
-            uint16_t sampled_threshold;
-            if (ADCThreshold_Take(&sampled_threshold))
-            {
-                alarm_threshold_cm = sampled_threshold;
-            }
 
             uint32_t echo_us;
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
-            if (result == kHcsr04_Echo)
+            if (result != kHcsr04_Pending)
             {
-                latest_sonar_result = result;
-                latest_echo_us = echo_us;
-            }
-            else if (result == kHcsr04_NoEcho)
-            {
-                latest_sonar_result = result;
-            }
-
-            if ((now - last_trigger) >= TELEMETRY_PERIOD_MS && Hcsr04_Start())
-            {
-                last_trigger = now;
-            }
-
-            if ((now - last_telemetry) >= TELEMETRY_PERIOD_MS)
-            {
-                last_telemetry = now;
                 float temperature_c;
-                const bool i2c_failed = P3T1755_ReadCelsius(&temperature_c) != kStatus_Success;
-                if (i2c_failed)
+                if (P3T1755_ReadCelsius(&temperature_c) != kStatus_Success)
                 {
                     temperature_c = 20.0f;
+                    (void)non_blocking_printf("AVISO:I2C;20C\r\n");
                 }
 
-                char message[96] = {0};
-                char line1[17] = {0};
-                char line2[17] = {0};
-                size_t length = 0U;
-                size_t lcd_length = 0U;
-
-                if (i2c_failed)
+                uint16_t distance_mm = 0U;
+                if (result == kHcsr04_Echo)
                 {
-                    AppendText(message, sizeof(message), &length, "AVISO:I2C;20C ");
-                }
-                AppendText(message, sizeof(message), &length, "T:");
-                AppendTemperature(message, sizeof(message), &length, temperature_c, false);
-                AppendText(line1, sizeof(line1), &lcd_length, "T:");
-                AppendTemperature(line1, sizeof(line1), &lcd_length, temperature_c, true);
-
-                lcd_length = 0U;
-                const bool valid_distance = latest_sonar_result == kHcsr04_Echo;
-                AppendText(line2, sizeof(line2), &lcd_length, "D:");
-
-                uint16_t sonar_distance_mm = 0U;
-                AppendText(message, sizeof(message), &length, " UMBRAL:");
-                AppendUnsigned(message, sizeof(message), &length, alarm_threshold_cm);
-                AppendText(message, sizeof(message), &length, "cm D:");
-                if (valid_distance)
-                {
-                    const float distance_cm =
-                        ((float)latest_echo_us * (331.3f + 0.606f * temperature_c)) / 20000.0f;
-                    if ((distance_cm >= 2.0f) && (distance_cm <= 400.0f))
+                    const float measured_mm =
+                        ((float)echo_us * (331.3f + 0.606f * temperature_c)) / 2000.0f;
+                    if (measured_mm >= DISTANCE_MIN_MM && measured_mm <= DISTANCE_MAX_MM)
                     {
-                        sonar_distance_mm = (uint16_t)(distance_cm * 10.0f + 0.5f);
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, sonar_distance_mm / 10U);
-                        AppendChar(line2, sizeof(line2), &lcd_length, '.');
-                        AppendUnsigned(line2, sizeof(line2), &lcd_length, sonar_distance_mm % 10U);
-                        AppendText(line2, sizeof(line2), &lcd_length, "cm");
-                        AppendUnsigned(message, sizeof(message), &length, sonar_distance_mm / 10U);
-                        AppendChar(message, sizeof(message), &length, '.');
-                        AppendUnsigned(message, sizeof(message), &length, sonar_distance_mm % 10U);
-                        AppendText(message, sizeof(message), &length, " cm ECHO:");
-                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
-                        AppendText(message, sizeof(message), &length, " us");
-                    }
-                    else
-                    {
-                        AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
-                        AppendText(message, sizeof(message), &length, "---.-cm fuera de rango ECHO:");
-                        AppendUnsigned(message, sizeof(message), &length, latest_echo_us);
-                        AppendText(message, sizeof(message), &length, " us");
+                        distance_mm = (uint16_t)(measured_mm + 0.5f);
                     }
                 }
-                else
-                {
-                    AppendText(line2, sizeof(line2), &lcd_length, "---.-cm");
-                    AppendText(message, sizeof(message), &length, "---.-cm ECHO:--- us sin eco");
-                }
-                const uint16_t dac_millivolts = DistanceDac_SetSonarDistanceMm(sonar_distance_mm);
-                AppendText(message, sizeof(message), &length, " DAC:");
-                AppendUnsigned(message, sizeof(message), &length, dac_millivolts);
-                AppendText(message, sizeof(message), &length, "mV\r\n");
 
-                (void)non_blocking_printf(message);
+                (void)DistanceDac_SetSonarDistanceMm(distance_mm);
+                PublishMeasurementCsv(last_trigger, trigger_angle_deg, distance_mm, temperature_c);
                 if (lcd_status == kStatus_Success)
                 {
-                    /* Distance uses at most nine cells; the angle fits in the
-                     * remaining seven, including its leading space and degree sign. */
-                    AppendText(line2, sizeof(line2), &lcd_length, " A:");
-                    AppendUnsigned(line2, sizeof(line2), &lcd_length, Stepper_GetAngleDegrees());
-                    AppendChar(line2, sizeof(line2), &lcd_length, (char)0xDF);
-                    (void)LCD_QueueLines(line1, line2);
+                    ShowMeasurementOnLcd(Stepper_GetAngleDegrees(), distance_mm, temperature_c);
                 }
+            }
+
+            if ((now - last_trigger) >= SONAR_PERIOD_MS && Hcsr04_Start())
+            {
+                last_trigger = now;
+                trigger_angle_deg = Stepper_GetAngleDegrees();
             }
 
             if (lcd_status == kStatus_Success)
