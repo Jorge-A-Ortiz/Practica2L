@@ -2,7 +2,11 @@
 
 Aplicación de escritorio para el firmware SonarStep. Lee telemetría CSV por UART a 115200 baudios y dibuja el barrido de 0° a 180°.
 
-## Requisitos y ejecución (Windows)
+## Ejecutable de Windows
+
+Abre `SonarStepRadar.exe`, selecciona el puerto MCU-Link VCOM y pulsa **Conectar**. Cierra previamente el monitor serial que esté usando ese puerto. Pulsa **B** en el teclado de la placa para iniciar el barrido.
+
+## Ejecutar desde el código fuente
 
 1. Instala Python 3.10 o posterior.
 2. Abre PowerShell en esta carpeta y ejecuta:

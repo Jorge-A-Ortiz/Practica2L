@@ -1,3 +1,4 @@
+from collections import deque
 import math
 import queue
 import threading
@@ -8,6 +9,21 @@ import serial
 
 BAUD = 115200
 MAX_CM = 300.0
+MAX_LINE_BYTES = 128
+MAX_QUEUED_EVENTS = 512
+EVENTS_PER_REFRESH = 64
+
+
+def enqueue_event(events, event):
+    try:
+        events.put_nowait(event)
+    except queue.Full:
+        # Keep the newest data when the interface falls behind the reader.
+        try:
+            events.get_nowait()
+        except queue.Empty:
+            pass
+        events.put_nowait(event)
 
 
 class RadarApp:
@@ -15,11 +31,10 @@ class RadarApp:
         self.root = root
         self.root.title("SonarStep | Radar UART")
         self.root.geometry("900x650")
-        self.events = queue.Queue()
+        self.events = queue.Queue(maxsize=MAX_QUEUED_EVENTS)
         self.stop_event = threading.Event()
         self.ser = None
-        self.reader = None
-        self.points = []
+        self.points = deque(maxlen=500)
         self.angle = None
         self.distance = None
         self.temperature = None
@@ -59,36 +74,56 @@ class RadarApp:
             messagebox.showerror("No se pudo abrir el puerto", str(exc))
             self.ser = None
             return
-        self.stop_event.clear()
-        self.reader = threading.Thread(target=self._read_serial, daemon=True)
-        self.reader.start()
+        self.events = queue.Queue(maxsize=MAX_QUEUED_EVENTS)
+        self.stop_event = threading.Event()
+        threading.Thread(
+            target=self._read_serial,
+            args=(self.ser, self.stop_event, self.events),
+            daemon=True,
+        ).start()
         self.button.configure(text="Desconectar")
         self.status.set(f"Conectado a {port} · {BAUD} baudios")
 
-    def _read_serial(self):
-        while not self.stop_event.is_set() and self.ser:
-            try:
-                raw = self.ser.readline()
-                if raw:
-                    line = raw.decode("utf-8", errors="replace").strip()
-                    self.events.put(line)
-            except (serial.SerialException, OSError) as exc:
-                self.events.put(("error", str(exc)))
-                break
+    def _read_serial(self, connection, stop_event, events):
+        pending = bytearray()
+        discard_until_newline = False
+        try:
+            while not stop_event.is_set():
+                chunk = connection.readline(MAX_LINE_BYTES + 1)
+                if not chunk:
+                    continue
+                if stop_event.is_set():
+                    break
+                complete = chunk.endswith(b"\n")
+                if discard_until_newline:
+                    discard_until_newline = not complete
+                    continue
+                pending.extend(chunk)
+                if len(pending) > MAX_LINE_BYTES:
+                    pending.clear()
+                    discard_until_newline = not complete
+                elif complete:
+                    enqueue_event(events, pending.decode("ascii", errors="replace").strip())
+                    pending.clear()
+        except (serial.SerialException, OSError) as exc:
+            if not stop_event.is_set():
+                enqueue_event(events, ("error", str(exc)))
 
     def _disconnect(self):
         self.stop_event.set()
-        if self.ser:
+        connection, self.ser = self.ser, None
+        self.events = queue.Queue(maxsize=MAX_QUEUED_EVENTS)
+        if connection is not None:
             try:
-                self.ser.close()
-            except serial.SerialException:
+                connection.close()
+            except (serial.SerialException, OSError):
                 pass
-        self.ser = None
         self.button.configure(text="Conectar")
         self.status.set("Desconectado · 115200 baudios")
 
     def _process_events(self):
-        while True:
+        updated = False
+        for _ in range(EVENTS_PER_REFRESH):
             try:
                 event = self.events.get_nowait()
             except queue.Empty:
@@ -96,36 +131,39 @@ class RadarApp:
             if isinstance(event, tuple) and event[0] == "error":
                 self._disconnect()
                 messagebox.showerror("Error UART", event[1])
-                continue
-            self._parse_line(event)
+                break
+            updated = self._parse_line(event) or updated
+        if updated:
+            self.draw()
         self.root.after(40, self._process_events)
 
     def _parse_line(self, line):
         fields = line.split(",")
         if len(fields) != 5 or fields[0].strip() != "D":
-            return  # Ignora bienvenida, ACK y mensajes que no sean telemetría CSV.
+            return False  # Ignora mensajes que no sean telemetría CSV.
         try:
             t_ms = int(fields[1])
             angle = float(fields[2])
-            if not 0.0 <= angle <= 180.0:
-                return
+            if not 0 <= t_ms <= 0xFFFFFFFF or not 0.0 <= angle <= 180.0:
+                return False
             temp = float(fields[4])
             dist_text = fields[3].strip()
             distance = None if dist_text == "---" else float(dist_text)
-            if distance is not None and distance < 0:
-                return
+            if not math.isfinite(temp) or (
+                distance is not None and (not math.isfinite(distance) or distance < 0)
+            ):
+                return False
         except ValueError:
-            return
+            return False
 
         self.t_ms, self.angle, self.distance, self.temperature = t_ms, angle, distance, temp
         if distance is not None:
             self.points.append((angle, min(distance, MAX_CM)))
-            self.points = self.points[-500:]
             dist_label = f"{distance:.1f} cm"
         else:
             dist_label = "sin eco (---)"
         self.readout.set(f"Ángulo: {angle:.1f}°    Distancia: {dist_label}    Temperatura: {temp:.1f} °C")
-        self.draw()
+        return True
 
     def draw(self):
         c = self.canvas
