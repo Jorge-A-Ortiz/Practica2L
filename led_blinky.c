@@ -30,6 +30,8 @@
 
 static volatile uint32_t s_tick_ms;
 static volatile bool s_sw3_pending;
+static volatile bool s_sw3_has_irq_time;
+static volatile uint32_t s_sw3_last_irq_ms;
 static uint8_t s_ctimerSubMs;
 
 static void AppendChar(char *buffer, size_t capacity, size_t *length, char value)
@@ -118,7 +120,16 @@ void GPIO0_IRQHandler(void)
 {
     const uint32_t flags = GPIO_PortGetInterruptFlags(BOARD_SW3_GPIO);
     GPIO_PortClearInterruptFlags(BOARD_SW3_GPIO, flags & (1UL << BOARD_SW3_GPIO_PIN));
-    if ((flags & (1UL << BOARD_SW3_GPIO_PIN)) != 0U) s_sw3_pending = true;
+    if ((flags & (1UL << BOARD_SW3_GPIO_PIN)) != 0U)
+    {
+        const uint32_t nowMs = s_tick_ms;
+        if (!s_sw3_has_irq_time || ((nowMs - s_sw3_last_irq_ms) >= 50U))
+        {
+            s_sw3_last_irq_ms = nowMs;
+            s_sw3_has_irq_time = true;
+            s_sw3_pending = true;
+        }
+    }
 }
 void SysTick_Handler(void)
 {
