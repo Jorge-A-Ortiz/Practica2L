@@ -11,6 +11,12 @@ static void ClearEntry(void)
     s_degrees = 0U;
 }
 
+void ManualAngle_Cancel(void)
+{
+    ClearEntry();
+    s_entering = false;
+}
+
 void ManualAngle_HandleKey(char key)
 {
     if (key == 'A')
@@ -33,8 +39,7 @@ void ManualAngle_HandleKey(char key)
         {
             (void)Stepper_Goto(s_degrees);
         }
-        ClearEntry();
-        s_entering = false;
+        ManualAngle_Cancel();
     }
     else if (key >= '0' && key <= '9')
     {

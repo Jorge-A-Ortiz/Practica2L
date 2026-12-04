@@ -26,6 +26,8 @@
 
 #define WELCOME_DURATION_MS 1000U
 #define SONAR_PERIOD_MS 100U
+#define NO_ECHO_FAULT_COUNT 5U
+#define FAULT_LED_TOGGLE_MS 500U
 #define DISTANCE_MIN_MM 20U
 #define DISTANCE_MAX_MM 4000U
 
@@ -33,7 +35,15 @@ typedef enum
 {
     kSonarStep_Startup,
     kSonarStep_Manual,
+    kSonarStep_Fault,
 } sonarstep_mode_t;
+
+typedef struct
+{
+    sonarstep_mode_t mode;
+    uint8_t consecutive_no_echoes;
+    uint32_t last_fault_blink;
+} sonarstep_state_t;
 
 static volatile uint32_t s_tick_ms;
 
@@ -106,7 +116,8 @@ static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint1
     (void)non_blocking_printf(message);
 }
 
-static void ShowMeasurementOnLcd(uint32_t angle_deg, uint16_t distance_mm, float temperature_c)
+static void ShowMeasurementOnLcd(uint32_t angle_deg, uint16_t distance_mm, float temperature_c,
+                                 bool in_fault)
 {
     char line1[17] = "T:";
     char line2[17] = "D:";
@@ -135,14 +146,51 @@ static void ShowMeasurementOnLcd(uint32_t angle_deg, uint16_t distance_mm, float
     AppendText(line2, sizeof(line2), &length, " A:");
     AppendUnsigned(line2, sizeof(line2), &length, angle_deg);
     AppendChar(line2, sizeof(line2), &length, (char)0xDF);
-    (void)LCD_QueueLines(line1, line2);
+    (void)LCD_QueueLines(in_fault ? "FALLA" : line1, line2);
 }
 
-static void HandleUartCommand(const char *line)
+static void EnterFault(sonarstep_state_t *state, uint32_t now, bool lcd_ready, const char *message)
 {
+    Stepper_StopForFault();
+    ManualAngle_Cancel();
+    state->mode = kSonarStep_Fault;
+    state->last_fault_blink = now;
+    LED_RED_ON();
+    if (lcd_ready)
+    {
+        (void)LCD_QueueLines("FALLA", "");
+    }
+    (void)non_blocking_printf(message);
+}
+
+static bool RecoverManual(sonarstep_state_t *state)
+{
+    if (state->mode != kSonarStep_Fault)
+    {
+        return true;
+    }
+    if (!Stepper_ClearFault())
+    {
+        return false;
+    }
+
+    state->consecutive_no_echoes = 0U;
+    state->mode = kSonarStep_Manual;
+    LED_RED_OFF();
+    return true;
+}
+
+static void HandleUartCommand(const char *line, sonarstep_state_t *state)
+{
+    if (strcmp(line, "RESET") == 0)
+    {
+        (void)non_blocking_printf(RecoverManual(state) ? "OK\r\n" : "ERR 2\r\n");
+        return;
+    }
+
     if (strcmp(line, "MODE MAN") == 0)
     {
-        (void)non_blocking_printf("OK\r\n");
+        (void)non_blocking_printf(state->mode == kSonarStep_Manual ? "OK\r\n" : "ERR 2\r\n");
         return;
     }
 
@@ -161,14 +209,9 @@ static void HandleUartCommand(const char *line)
         ++end;
     }
 
-    const bool valid = has_number && *end == '\0' && degrees >= 0 &&
+    const bool valid = state->mode == kSonarStep_Manual && has_number && *end == '\0' && degrees >= 0 &&
                        degrees <= (long)STEPPER_MAX_ANGLE_DEGREES && Stepper_Goto((uint32_t)degrees);
     (void)non_blocking_printf(valid ? "OK\r\n" : "ERR 2\r\n");
-}
-
-void SysTick_Handler(void)
-{
-    GPIO_PortToggle(BOARD_LED_GPIO, 1u << BOARD_LED_GPIO_PIN);
 }
 
 void CTIMER0_TimebaseCB(uint32_t flags)
@@ -183,6 +226,7 @@ void CTIMER0_TimebaseCB(uint32_t flags)
 int main(void)
 {
     BOARD_InitHardware();
+    LED_RED_OFF();
     /* The motor starts at step zero, using its physical startup position. */
     Stepper_Init();
     if (!non_blocking_uart_init())
@@ -206,7 +250,7 @@ int main(void)
         (void)non_blocking_printf("LCD: error de inicializacion\r\n");
     }
 
-    sonarstep_mode_t mode = kSonarStep_Startup;
+    sonarstep_state_t state = {.mode = kSonarStep_Startup};
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = welcome_started;
     uint32_t last_trigger = last_scan;
@@ -216,14 +260,14 @@ int main(void)
     while (1)
     {
         const uint32_t now = s_tick_ms;
-        if (mode == kSonarStep_Startup)
+        if (state.mode == kSonarStep_Startup)
         {
             if ((now - welcome_started) < WELCOME_DURATION_MS)
             {
                 continue;
             }
 
-            mode = kSonarStep_Manual;
+            state.mode = kSonarStep_Manual;
             last_trigger = now - SONAR_PERIOD_MS;
             (void)non_blocking_printf("Modo: MANUAL\r\n");
             if (lcd_status == kStatus_Success)
@@ -232,14 +276,26 @@ int main(void)
             }
         }
 
+        if (state.mode != kSonarStep_Fault && Stepper_IsFaultStopped())
+        {
+            EnterFault(&state, now, lcd_status == kStatus_Success, "FALLA SW2\r\n");
+        }
+
         if (non_blocking_gets(received_line))
         {
-            HandleUartCommand(received_line);
+            HandleUartCommand(received_line, &state);
         }
 
         if (now != last_scan)
         {
             last_scan = now;
+            if (state.mode == kSonarStep_Fault &&
+                (now - state.last_fault_blink) >= FAULT_LED_TOGGLE_MS)
+            {
+                LED_RED_TOGGLE();
+                state.last_fault_blink = now;
+            }
+
             if ((now - last_adc_sample) >= 50U)
             {
                 if (ADCThreshold_Start()) last_adc_sample = now;
@@ -249,6 +305,18 @@ int main(void)
             const hcsr04_result_t result = Hcsr04_TakeResult(&echo_us);
             if (result != kHcsr04_Pending)
             {
+                if (state.mode != kSonarStep_Fault)
+                {
+                    if (result == kHcsr04_Echo)
+                    {
+                        state.consecutive_no_echoes = 0U;
+                    }
+                    else if (++state.consecutive_no_echoes >= NO_ECHO_FAULT_COUNT)
+                    {
+                        EnterFault(&state, now, lcd_status == kStatus_Success, "FALLA SIN ECO\r\n");
+                    }
+                }
+
                 float temperature_c;
                 if (P3T1755_ReadCelsius(&temperature_c) != kStatus_Success)
                 {
@@ -271,7 +339,8 @@ int main(void)
                 PublishMeasurementCsv(last_trigger, trigger_angle_deg, distance_mm, temperature_c);
                 if (lcd_status == kStatus_Success)
                 {
-                    ShowMeasurementOnLcd(Stepper_GetAngleDegrees(), distance_mm, temperature_c);
+                    ShowMeasurementOnLcd(Stepper_GetAngleDegrees(), distance_mm, temperature_c,
+                                         state.mode == kSonarStep_Fault);
                 }
             }
 
@@ -288,9 +357,19 @@ int main(void)
             const char key = Keypad_Poll(now);
             if (key != '\0')
             {
-                ManualAngle_HandleKey(key);
-                char response[4] = {key, '\r', '\n', '\0'};
-                (void)non_blocking_printf(response);
+                if (state.mode == kSonarStep_Fault)
+                {
+                    if (key == '*' && RecoverManual(&state))
+                    {
+                        (void)non_blocking_printf("Modo: MANUAL\r\n");
+                    }
+                }
+                else
+                {
+                    ManualAngle_HandleKey(key);
+                    char response[4] = {key, '\r', '\n', '\0'};
+                    (void)non_blocking_printf(response);
+                }
             }
         }
     }
