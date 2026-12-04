@@ -6,7 +6,7 @@
 | M2 · Repetibilidad | **0,0 cm** de diferencia en las primeras 20 lecturas a 50 cm. Mínimo y máximo de 50,1 cm | Cumple la meta de 1 cm con la resolución de 0,1 cm del CSV |
 | M3 · Tasa de medición | **10,0 Hz medidos** en MANUAL con un intervalo de 100 ms. Con 65 ms se esperan **15,38 Hz** | La medición anterior cumple el mínimo. Pendiente verificar la meta de 15 Hz en placa con el nuevo intervalo |
 | M4 · Error angular | Se comprobó con un transportador el retorno a 0° tras diez idas y vueltas entre 0° y 180°. No se apreció desviación dentro de la graduación del instrumento | Medición válida para el montaje probado. Sin desviación detectable a la graduación del transportador |
-| M5 · Tiempo de barrido | **8,372 s** entre 0° y 180° con medio paso cada 4 ms. **37 puntos** en orden, todos con eco | Cumple la meta de 10 s |
+| M5 · Tiempo de barrido | **9,266 s** entre 0° y 180° con el perfil trapezoidal. **37 puntos** en orden, 32 con eco | Cumple la meta de 10 s |
 | M6 · Robustez UART | **50 de 50 respuestas correctas (100 %)** con MODE ALARM habilitado | Cumple la meta de 100 % |
 
 [CSV recibido para M2 y la medición inicial de M3](m2_m3_manual_50cm.csv). Se conservaron las 25 filas.
@@ -45,3 +45,13 @@ El promedio de los **20 errores absolutos** fue **0,08 cm**. El valor inicial de
 - **M6**. Con 35 comandos válidos y 15 inválidos, las 50 respuestas coincidieron con lo esperado. MODE ALARM respondió OK. En una comprobación por separado, la consola informó ALARMA ACTIVA con un objeto por debajo del umbral y ALARMA INACTIVA al cambiar a MANUAL. [Resultados por comando tras integrar ALARMA](m6_uart_alarma.csv)
 
 Las pruebas se ejecutaron por COM3 a 115200 baudios. La repetición corresponde al firmware integrado a partir de b1db99d con los cambios locales de ALARMA y BARRIDO de 4 ms.
+
+## M5. Barrido en placa con perfil trapezoidal
+
+El 4 de diciembre de 2026 se ejecutó el barrido desde SonarStepRadar en la FRDM-MCXA156, por COM3 a 115200 baudios. El firmware de la captura incluía el perfil de aceleración y frenado y la calibración persistente. La consulta CAL GET confirmó **4096 medios pasos por vuelta**. El estado inicial era FALLA a 0° y se recuperó con RESET antes de enviar MODE SCAN.
+
+La placa envió **37 registros** de 0° a 180° en pasos de 5°, seguidos de FIN BARRIDO. El primer registro tiene marca **1302081 ms** y el último **1311347 ms**. La diferencia es **9266 ms (9,266 s)**, dentro de la meta de **10 s**. En el PC transcurrieron **9,289 s** desde el envío de MODE SCAN hasta recibir FIN BARRIDO. La diferencia frente a los **8,372 s** de la captura anterior con un intervalo fijo de 4 ms fue de **0,894 s** entre ambas pruebas.
+
+Se registraron **32 ecos válidos** y **5 ausencias de eco** en puntos distintos. El CSV conserva los 37 registros UART, incluidos los que tienen distancia `---`. El radar dibuja únicamente los puntos con distancia válida.
+
+[CSV del barrido con perfil trapezoidal](m5_barrido_perfil.csv) · [Traza UART completa con tiempos del PC](traza_m5_barrido_perfil.txt).

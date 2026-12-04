@@ -28,7 +28,7 @@ bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution);
  * Returns false for an invalid target or an active fault. */
 bool Stepper_Goto(uint32_t degrees);
 
-/* Use the shorter half-step interval for the measured sweep. */
+/* Use the faster cruise speed for the measured sweep. */
 bool Stepper_GotoScanPoint(uint32_t degrees);
 
 /* True when the target is reached and the final phase has been released. */

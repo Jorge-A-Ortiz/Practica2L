@@ -33,8 +33,9 @@ static uint32_t s_phase;
 static volatile uint32_t s_position;
 static volatile uint32_t s_stepsPerRevolution = DEFAULT_STEPS_PER_REVOLUTION;
 static volatile uint32_t s_target;
+static volatile uint32_t s_moveStart;
 static volatile uint32_t s_ticksUntilStep;
-static volatile uint32_t s_stepIntervalMs = MANUAL_STEP_INTERVAL_MS;
+static volatile uint32_t s_cruiseIntervalMs = MANUAL_STEP_INTERVAL_MS;
 static volatile bool s_faultStopped;
 static volatile uint32_t s_elapsedMs;
 static volatile uint32_t s_lastSw2IrqMs;
@@ -169,6 +170,26 @@ bool Stepper_SetStepsPerRevolution(uint32_t stepsPerRevolution)
     return idle;
 }
 
+/* Half-step periods for acceleration, mirrored when approaching the target. */
+static const uint8_t s_rampIntervalsMs[] = {8U, 7U, 6U, 5U};
+
+static uint32_t ProfileInterval(uint32_t position, uint32_t target)
+{
+    const uint32_t start = s_moveStart;
+    const uint32_t traveled = (position >= start ? position - start : start - position) - 1U;
+    const uint32_t remaining = position <= target ? target - position : position - target;
+    const uint32_t brakeIndex = remaining - 1U;
+    const uint32_t index = traveled < brakeIndex ? traveled : brakeIndex;
+    const uint32_t cruise = s_cruiseIntervalMs;
+    if (index >= sizeof(s_rampIntervalsMs) / sizeof(s_rampIntervalsMs[0]))
+    {
+        return cruise;
+    }
+
+    const uint32_t rampInterval = s_rampIntervalsMs[index];
+    return rampInterval > cruise ? rampInterval : cruise;
+}
+
 static bool SetTarget(uint32_t degrees, uint32_t intervalMs)
 {
     if (degrees > STEPPER_MAX_ANGLE_DEGREES)
@@ -182,8 +203,20 @@ static bool SetTarget(uint32_t degrees, uint32_t intervalMs)
     if (accepted)
     {
         /* The shaft must start at the physical zero. */
-        s_target = (degrees * s_stepsPerRevolution + 180U) / 360U;
-        s_stepIntervalMs = intervalMs;
+        const uint32_t target = (degrees * s_stepsPerRevolution + 180U) / 360U;
+        const uint32_t position = s_position;
+        if (target != s_target || intervalMs != s_cruiseIntervalMs)
+        {
+            const bool reversing = (target > position && s_target < position) ||
+                                   (target < position && s_target > position);
+            if (reversing && s_ticksUntilStep != 0U)
+            {
+                s_ticksUntilStep = s_rampIntervalsMs[0];
+            }
+            s_moveStart = position;
+            s_target = target;
+            s_cruiseIntervalMs = intervalMs;
+        }
     }
     EnableGlobalIRQ(primask);
     return accepted;
@@ -251,7 +284,8 @@ void Stepper_Tick(void)
     const uint32_t outputs = s_halfSteps[s_phase];
     GPIO_PortClear(GPIO3, PHASE_MASK & ~outputs);
     GPIO_PortSet(GPIO3, outputs);
-    s_position = forward ? s_position + 1U : s_position - 1U;
-    s_ticksUntilStep = s_stepIntervalMs;
+    const uint32_t position = forward ? s_position + 1U : s_position - 1U;
+    s_position = position;
+    s_ticksUntilStep = position == target ? s_cruiseIntervalMs : ProfileInterval(position, target);
     EnableGlobalIRQ(primask);
 }
