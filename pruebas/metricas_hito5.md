@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | M1 · Exactitud de distancia | **0,08 cm** de error absoluto medio en 20 lecturas seleccionadas de tramos estables, cinco por distancia | Cumple la meta de 1 cm para la muestra analizada |
 | M2 · Repetibilidad | **0,0 cm** de diferencia en las primeras 20 lecturas a 50 cm. Mínimo y máximo de 50,1 cm | Cumple la meta de 1 cm con la resolución de 0,1 cm del CSV |
-| M3 · Tasa de medición | **10,0 Hz medidos** en MANUAL con un intervalo de 100 ms. Con 65 ms se esperan **15,38 Hz** | La medición anterior cumple el mínimo. Pendiente verificar la meta de 15 Hz en placa con el nuevo intervalo |
-| M4 · Error angular | Se comprobó con un transportador el retorno a 0° tras diez idas y vueltas entre 0° y 180°. No se apreció desviación dentro de la graduación del instrumento | Medición válida para el montaje probado. Sin desviación detectable a la graduación del transportador |
+| M3 · Tasa de medición | **15,38 Hz medidos** en MANUAL con un intervalo de 65 ms | Cumple la meta de 15 Hz |
+| M4 · Error angular | **1° de desviación máxima** al volver a 0° en diez ciclos, con un transportador graduado en 1° | Cumple la meta de 1° |
 | M5 · Tiempo de barrido | **9,266 s** entre 0° y 180° con el perfil trapezoidal. **37 puntos** en orden, 32 con eco | Cumple la meta de 10 s |
 | M6 · Robustez UART | **50 de 50 respuestas correctas (100 %)** con MODE ALARM habilitado | Cumple la meta de 100 % |
 
@@ -17,7 +17,7 @@ La captura inicial contiene 24 intervalos de 100 ms. La tasa medida fue **10,0 H
 
 El firmware ahora programa un disparo cada **65 ms** en MANUAL, con una tasa nominal de **15,38 Hz**. El intervalo se controla con el tick del firmware. El tiempo máximo de espera del eco sigue siendo de 30 ms y FALLA se activa después de cinco lecturas consecutivas sin eco.
 
-**Validación pendiente en placa.** Con un objeto plano a 50 cm, capturar por UART al menos 10 s de líneas `D` en MANUAL. Calcular la tasa dividiendo los intervalos entre el tiempo del primer al último registro y verificar que se alcancen **15 Hz o más**. En la misma captura se puede verificar PA-3, que exige 10 s de lecturas entre 49 y 51 cm.
+Con 65 ms se recibieron 155 líneas `D` en MANUAL entre la primera y la última marca, separadas por 10,010 s. La tasa de **15,38 Hz** se calculó con 154 intervalos sobre ese tiempo. Todas las lecturas de esta captura tuvieron eco. [Datos crudos de M3 en placa](m3_manual_65ms_placa.csv). La comprobación de 50 cm para PA-3 se conserva por separado.
 
 ## M1. Selección de lecturas estables
 
@@ -55,3 +55,18 @@ La placa envió **37 registros** de 0° a 180° en pasos de 5°, seguidos de FIN
 Se registraron **32 ecos válidos** y **5 ausencias de eco** en puntos distintos. El CSV conserva los 37 registros UART, incluidos los que tienen distancia `---`. El radar dibuja únicamente los puntos con distancia válida.
 
 [CSV del barrido con perfil trapezoidal](m5_barrido_perfil.csv) · [Traza UART completa con tiempos del PC](traza_m5_barrido_perfil.txt).
+
+## M4. Medición del retorno con el montaje final
+
+El equipo alineó el transportador graduado en 1° con el eje y leyó el ángulo físico en ambos extremos de cada ciclo. Se ejecutaron diez idas y vueltas de 0° a 180° por UART. Nueve retornos marcaron 0° y el del segundo ciclo marcó 1°. En el extremo opuesto se observaron nueve lecturas de 180° y una de 179° en el noveno ciclo. La desviación máxima de retorno para M4 fue de **1°**.
+
+La captura se ejecutó en la placa con un diagnóstico temporal que solo inhibió la entrada en FALLA por ausencia de eco. El paro por SW2 siguió activo. Tras completar los diez retornos, se restauró el firmware de entrega y se verificó el arranque en MANUAL.
+
+[CSV con las lecturas del transportador](m4_retornos_fisicos.csv) · [Marcas de tiempo UART por ciclo](m4_retornos_uart.csv) · [Traza UART completa](traza_m4_retornos_uart.txt).
+
+Procedimiento para repetir la captura por ciclo.
+
+1. Alinear el indicador del eje con el cero de un transportador graduado en 1° y establecer ese origen al encender la placa.
+2. Ejecutar diez ciclos consecutivos de 0° a 180° y regreso a 0°. Esperar a que se detenga el eje en cada retorno.
+3. Registrar en CSV el ángulo físico que se lee en el transportador al regresar. El ángulo UART confirma la orden del controlador y no sustituye la medición física.
+4. Informar la mayor desviación absoluta respecto al cero inicial. La meta es ≤1° y el mínimo aceptable es ≤3°.

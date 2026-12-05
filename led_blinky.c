@@ -6,6 +6,7 @@
  */
 
 #include "board.h"
+#include "fsl_port.h"
 #include "app.h"
 #include "peripherals.h"
 #include "hcsr04.h"
@@ -58,7 +59,7 @@ typedef struct
     uint8_t consecutive_no_echoes;
     uint32_t last_fault_blink;
     float temperature_c;
-    bool has_temperature;
+    bool temperature_warning;
     bool alarm_has_triggered;
     uint16_t alarm_distance_mm;
 } sonarstep_state_t;
@@ -117,14 +118,18 @@ static void AppendCelsiusTenths(char *buffer, size_t capacity, size_t *length, f
     AppendTenths(buffer, capacity, length, tenths);
 }
 
-static void ReadTemperature(sonarstep_state_t *state)
+static void UpdateTemperature(sonarstep_state_t *state, uint32_t now_ms)
 {
-    if (P3T1755_ReadCelsius(&state->temperature_c) != kStatus_Success)
+    status_t status;
+    if (P3T1755_Poll(now_ms, &state->temperature_c, &status))
     {
-        state->temperature_c = 20.0f;
-        (void)non_blocking_printf("AVISO:I2C;20C\r\n");
+        state->temperature_warning = status != kStatus_Success;
+        if (state->temperature_warning)
+        {
+            state->temperature_c = 20.0f;
+            (void)non_blocking_printf("AVISO:I2C;20C\r\n");
+        }
     }
-    state->has_temperature = true;
 }
 
 static void PublishMeasurementCsv(uint32_t trigger_ms, uint32_t angle_deg, uint16_t distance_mm,
@@ -190,16 +195,25 @@ static void SetAlarmOutput(bool active)
         return;
     }
     DistanceDac_SetToneMode(active);
-    if (active)
+    (void)non_blocking_printf(active ? "ALARMA ACTIVA\r\n" : "ALARMA INACTIVA\r\n");
+}
+
+static void UpdateIndicators(sonarstep_state_t *state, uint32_t now)
+{
+    if (state->mode == kSonarStep_Fault)
     {
-        LED_RED_ON();
-        (void)non_blocking_printf("ALARMA ACTIVA\r\n");
+        if ((now - state->last_fault_blink) >= FAULT_LED_TOGGLE_MS)
+        {
+            LED_RED_TOGGLE();
+            state->last_fault_blink = now;
+        }
+        return;
     }
-    else
-    {
-        LED_RED_OFF();
-        (void)non_blocking_printf("ALARMA INACTIVA\r\n");
-    }
+
+    const bool alarm = DistanceDac_IsToneMode();
+    const bool warning = state->temperature_warning || state->consecutive_no_echoes != 0U;
+    GPIO_PinWrite(BOARD_LED_GREEN_GPIO, BOARD_LED_GREEN_GPIO_PIN, alarm ? LOGIC_LED_OFF : LOGIC_LED_ON);
+    GPIO_PinWrite(BOARD_LED_RED_GPIO, BOARD_LED_RED_GPIO_PIN, alarm || warning ? LOGIC_LED_ON : LOGIC_LED_OFF);
 }
 
 static void EnterFault(sonarstep_state_t *state, uint32_t now, bool lcd_ready, const char *message)
@@ -209,6 +223,7 @@ static void EnterFault(sonarstep_state_t *state, uint32_t now, bool lcd_ready, c
     state->mode = kSonarStep_Fault;
     SetAlarmOutput(false);
     state->last_fault_blink = now;
+    LED_GREEN_OFF();
     LED_RED_ON();
     if (lcd_ready)
     {
@@ -302,10 +317,6 @@ static void FinishScanPoint(sonarstep_state_t *state)
 
 static void ReplyTemperature(sonarstep_state_t *state)
 {
-    if (!state->has_temperature)
-    {
-        ReadTemperature(state);
-    }
     char response[48] = "OK\r\nTEMP,";
     size_t length = sizeof("OK\r\nTEMP,") - 1U;
     AppendCelsiusTenths(response, sizeof(response), &length, state->temperature_c);
@@ -318,10 +329,6 @@ static void ReplyTemperature(sonarstep_state_t *state)
 
 static void ReplyStatus(sonarstep_state_t *state)
 {
-    if (!state->has_temperature)
-    {
-        ReadTemperature(state);
-    }
     const char *mode = "MANUAL";
     if (state->mode == kSonarStep_Scan)
     {
@@ -468,6 +475,7 @@ int main(void)
     }
 
     Keypad_Init();
+    P3T1755_Init();
     Hcsr04_Init();
     ADCThreshold_Init();
     DistanceDac_Init();
@@ -479,6 +487,8 @@ int main(void)
     CTIMER_StartTimer(CTIMER0_PERIPHERAL);
 
     const status_t lcd_status = LCD_Init();
+    PORT_SetPinMux(PORT3, BOARD_LED_GREEN_GPIO_PIN, kPORT_MuxAlt0);
+    LED_GREEN_INIT(LOGIC_LED_OFF);
     const uint32_t welcome_started = s_tick_ms;
     (void)non_blocking_printf("SonarStep\r\n");
     if (calibrationStatus != kStatus_Success)
@@ -487,10 +497,19 @@ int main(void)
     }
     if (lcd_status != kStatus_Success)
     {
-        (void)non_blocking_printf("LCD: error de inicializacion\r\n");
+        char message[40] = "LCD: error de inicializacion ";
+        size_t length = sizeof("LCD: error de inicializacion ") - 1U;
+        AppendUnsigned(message, sizeof(message), &length, (uint32_t)lcd_status);
+        AppendText(message, sizeof(message), &length, "\r\n");
+        (void)non_blocking_printf(message);
+    }
+    else
+    {
+        (void)non_blocking_printf("LCD: OK\r\n");
     }
 
-    sonarstep_state_t state = {.mode = kSonarStep_Startup};
+    sonarstep_state_t state = {.mode = kSonarStep_Startup, .temperature_c = 20.0f};
+    uint32_t last_temperature_poll = welcome_started - 1U;
     char received_line[NON_BLOCKING_UART_LINE_MAX];
     uint32_t last_scan = welcome_started;
     uint32_t last_trigger = last_scan;
@@ -503,6 +522,11 @@ int main(void)
     while (1)
     {
         const uint32_t now = s_tick_ms;
+        if (now != last_temperature_poll)
+        {
+            last_temperature_poll = now;
+            UpdateTemperature(&state, now);
+        }
         if (state.mode == kSonarStep_Startup)
         {
             const uint32_t elapsed = now - welcome_started;
@@ -580,13 +604,6 @@ int main(void)
         if (now != last_scan)
         {
             last_scan = now;
-            if (state.mode == kSonarStep_Fault &&
-                (now - state.last_fault_blink) >= FAULT_LED_TOGGLE_MS)
-            {
-                LED_RED_TOGGLE();
-                state.last_fault_blink = now;
-            }
-
             if ((now - last_adc_sample) >= 50U)
             {
                 if (ADCThreshold_Start()) last_adc_sample = now;
@@ -612,7 +629,6 @@ int main(void)
                     }
                 }
 
-                ReadTemperature(&state);
                 const float temperature_c = state.temperature_c;
 
                 const uint16_t distance_mm =
@@ -647,6 +663,7 @@ int main(void)
                 const uint32_t threshold_mm = (uint32_t)ADCThreshold_GetLatest() * 10U;
                 SetAlarmOutput(state.alarm_distance_mm < threshold_mm);
             }
+            UpdateIndicators(&state, now);
 
             const uint32_t sonar_period_ms =
                 state.mode == kSonarStep_Manual ? SONAR_MANUAL_PERIOD_MS : SONAR_PERIOD_MS;

@@ -1,6 +1,8 @@
 #include "lcd.h"
 #include "peripherals.h"
 #include "fsl_lpi2c.h"
+#include "fsl_gpio.h"
+#include "fsl_port.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -13,6 +15,8 @@
 #define LCD_BL 0x08U
 #define LCD_COLS 16U
 #define LCD_CELLS (2U * LCD_COLS)
+#define LCD_SCL_PIN 27U
+#define LCD_SDA_PIN 28U
 
 static uint8_t s_address = 0x27U;
 static bool s_ready;
@@ -111,23 +115,71 @@ static void LCD_CopyLine(uint8_t *dest, const char *text)
     }
 }
 
-status_t LCD_Init(void)
+/* Boot-only bus clear on the LCD's dedicated I2C segment. */
+static void LCD_RecoverBus(void)
 {
-    s_ready = false;
+    const uint32_t pin_mask = (1UL << LCD_SCL_PIN) | (1UL << LCD_SDA_PIN);
+    const uint32_t scl_config = PORT3->PCR[LCD_SCL_PIN];
+    const uint32_t sda_config = PORT3->PCR[LCD_SDA_PIN];
+    const uint32_t direction = GPIO3->PDDR;
+    const gpio_pin_config_t released = {.pinDirection = kGPIO_DigitalOutput, .outputLogic = 1U};
+    const port_pin_config_t gpio_config = {
+        .mux = kPORT_MuxAlt0,
+        .inputBuffer = kPORT_InputBufferEnable,
+        .openDrainEnable = kPORT_OpenDrainEnable,
+    };
 
-    LCD_Delay(50000U);
-    uint8_t idle = LCD_BL;
-    s_address = 0x27U;
-    status_t result = LCD_Transfer(&idle, 1U);
-    if (result == kStatus_LPI2C_Nak)
+    LPI2C_MasterEnable(LPI2C3_PERIPHERAL, false);
+    GPIO_PinInit(GPIO3, LCD_SCL_PIN, &released);
+    GPIO_PinInit(GPIO3, LCD_SDA_PIN, &released);
+    PORT_SetPinConfig(PORT3, LCD_SCL_PIN, &gpio_config);
+    PORT_SetPinConfig(PORT3, LCD_SDA_PIN, &gpio_config);
+    LCD_Delay(10U);
+
+    for (unsigned pulse = 0U; pulse < 9U &&
+         GPIO_PinRead(GPIO3, LCD_SCL_PIN) != 0U && GPIO_PinRead(GPIO3, LCD_SDA_PIN) == 0U; ++pulse)
     {
-        s_address = 0x3FU;
+        GPIO_PinWrite(GPIO3, LCD_SCL_PIN, 0U);
+        LCD_Delay(5U);
+        GPIO_PinWrite(GPIO3, LCD_SCL_PIN, 1U);
+        LCD_Delay(5U);
+    }
+
+    if (GPIO_PinRead(GPIO3, LCD_SCL_PIN) != 0U && GPIO_PinRead(GPIO3, LCD_SDA_PIN) != 0U)
+    {
+        GPIO_PinWrite(GPIO3, LCD_SCL_PIN, 0U);
+        GPIO_PinWrite(GPIO3, LCD_SDA_PIN, 0U);
+        LCD_Delay(5U);
+        GPIO_PinWrite(GPIO3, LCD_SCL_PIN, 1U);
+        LCD_Delay(5U);
+        GPIO_PinWrite(GPIO3, LCD_SDA_PIN, 1U);
+    }
+
+    PORT3->PCR[LCD_SCL_PIN] = scl_config;
+    PORT3->PCR[LCD_SDA_PIN] = sda_config;
+    GPIO3->PDDR = (GPIO3->PDDR & ~pin_mask) | (direction & pin_mask);
+}
+
+static status_t LCD_Probe(void)
+{
+    uint8_t idle = LCD_BL;
+    /* Probe factory addresses first, then cover the PCF8574 and PCF8574A straps. */
+    static const uint8_t addresses[] = {
+        0x27U, 0x3FU, 0x20U, 0x21U, 0x22U, 0x23U, 0x24U, 0x25U, 0x26U,
+        0x38U, 0x39U, 0x3AU, 0x3BU, 0x3CU, 0x3DU, 0x3EU,
+    };
+    status_t result = kStatus_LPI2C_Nak;
+    for (size_t i = 0U; i < sizeof(addresses) && result == kStatus_LPI2C_Nak; ++i)
+    {
+        s_address = addresses[i];
         result = LCD_Transfer(&idle, 1U);
     }
-    if (result != kStatus_Success)
-    {
-        return result;
-    }
+    return result;
+}
+
+static status_t LCD_StartPanel(void)
+{
+    status_t result;
 
     /* Force the known reset state, then select 4-bit operation. */
     static const uint8_t nibbles[] = {3U, 3U, 3U, 2U};
@@ -163,7 +215,47 @@ status_t LCD_Init(void)
         return result;
     }
 
-    /* Future display updates use interrupts rather than blocking delays. */
+    return kStatus_Success;
+}
+
+status_t LCD_Init(void)
+{
+    s_ready = false;
+    LCD_Delay(50000U);
+
+    status_t result = kStatus_Fail;
+    for (unsigned attempt = 0U; attempt < 3U; ++attempt)
+    {
+        if (attempt != 0U)
+        {
+            /* Recover the controller after arbitration loss or a partial command. */
+            LCD_RecoverBus();
+            lpi2c_master_config_t config = LPI2C3_masterConfig;
+            if (attempt == 2U)
+            {
+                config.baudRate_Hz = 50000U;
+            }
+            LPI2C_MasterInit(LPI2C3_PERIPHERAL, &config, LPI2C3_CLOCK_FREQ);
+            LCD_Delay(2000U);
+        }
+
+        result = LCD_Probe();
+        if (result == kStatus_Success)
+        {
+            result = LCD_StartPanel();
+            if (result == kStatus_Success)
+            {
+                break;
+            }
+        }
+    }
+    if (result != kStatus_Success)
+    {
+        return result;
+    }
+
+    /* Keep display updates below the motor clock and emergency stop. */
+    NVIC_SetPriority(LPI2C3_IRQn, 3U);
     LPI2C_MasterTransferCreateHandle(LPI2C3_PERIPHERAL, &s_handle, LCD_Complete, NULL);
     LCD_CopyLine(s_displayed, "SonarStep");
     LCD_CopyLine(&s_displayed[LCD_COLS], "");

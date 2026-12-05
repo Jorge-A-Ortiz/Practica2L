@@ -47,8 +47,8 @@ BOARD_InitPins:
   - {pin_num: '79', peripheral: LPUART0, signal: TX, pin_signal: P0_3/TDI/LPUART0_TXD/LPSPI0_SDO/CT0_MAT1/UTICK_CAP1/FLEXIO0_D3/CMP0_OUT}
   - {pin_num: '84', peripheral: LPI2C0, signal: SCL, pin_signal: P0_17/LPI2C0_SCL/LPSPI0_PCS3/CT0_MAT1/UTICK_CAP3/FLEXIO0_D1, open_drain: enable}
   - {pin_num: '83', peripheral: LPI2C0, signal: SDA, pin_signal: P0_16/LPI2C0_SDA/LPSPI0_PCS2/CT0_MAT0/UTICK_CAP2/FLEXIO0_D0, open_drain: enable}
-  - {pin_num: '51', peripheral: LPI2C3, signal: SDA, pin_signal: P3_28/TRIG_IN11/LPI2C3_SDA/LPUART4_RXD/CT_INP12/CT3_MAT2/FLEXIO0_D28, open_drain: disable, input_buffer: enable}
-  - {pin_num: '52', peripheral: LPI2C3, signal: SCL, pin_signal: P3_27/TRIG_OUT7/LPI2C3_SCL/LPUART4_TXD/CT_INP13/CT3_MAT1/FLEXIO0_D27, open_drain: disable, input_buffer: enable}
+  - {pin_num: '51', peripheral: LPI2C3, signal: SDA, pin_signal: P3_28/TRIG_IN11/LPI2C3_SDA/LPUART4_RXD/CT_INP12/CT3_MAT2/FLEXIO0_D28, open_drain: enable, input_buffer: enable}
+  - {pin_num: '52', peripheral: LPI2C3, signal: SCL, pin_signal: P3_27/TRIG_OUT7/LPI2C3_SCL/LPUART4_TXD/CT_INP13/CT3_MAT1/FLEXIO0_D27, open_drain: enable, input_buffer: enable}
   - {pin_num: '3', peripheral: ADC1, signal: 'A, 8', pin_signal: P1_10/LPUART1_RTS_B/LPI2C2_SDAS/CT2_MAT0/FLEXIO0_D18}
   - {pin_num: '24', peripheral: DAC0, signal: OUT, pin_signal: P2_2/TRIG_IN6/LPUART0_RTS_B/LPUART2_TXD/CT_INP12/CT2_MAT2/FLEXIO0_D10}
   - {pin_num: '24', peripheral: CMP0, signal: 'IN, 0N', pin_signal: P2_2/TRIG_IN6/LPUART0_RTS_B/LPUART2_TXD/CT_INP12/CT2_MAT2/FLEXIO0_D10}
@@ -215,8 +215,8 @@ void BOARD_InitPins(void)
                        /* Mask bits to zero which are setting */
                        (~(PORT_PCR_ODE_MASK | PORT_PCR_MUX_MASK | PORT_PCR_IBE_MASK)))
 
-                      /* Open Drain Enable: Disables. */
-                      | PORT_PCR_ODE(PCR_ODE_ode0)
+                      /* Open Drain Enable: Enables. */
+                      | PORT_PCR_ODE(PCR_ODE_ode1)
 
                       /* Pin Multiplex Control: PORT3_27 (pin 52) is configured as LPI2C3_SCL. */
                       | PORT_PCR_MUX(PORT3_PCR27_MUX_mux10)
@@ -228,8 +228,8 @@ void BOARD_InitPins(void)
                        /* Mask bits to zero which are setting */
                        (~(PORT_PCR_ODE_MASK | PORT_PCR_MUX_MASK | PORT_PCR_IBE_MASK)))
 
-                      /* Open Drain Enable: Disables. */
-                      | PORT_PCR_ODE(PCR_ODE_ode0)
+                      /* Open Drain Enable: Enables. */
+                      | PORT_PCR_ODE(PCR_ODE_ode1)
 
                       /* Pin Multiplex Control: PORT3_28 (pin 51) is configured as LPI2C3_SDA. */
                       | PORT_PCR_MUX(PORT3_PCR28_MUX_mux10)

@@ -28,3 +28,9 @@ try {
 ```
 
 [Salida completa de Ninja](traza_compilacion_hito5.txt).
+
+## Verificación del firmware de entrega
+
+Se compilaron los 18 archivos C del proyecto a objetos con ARM GCC 14.2.1, usando -Wall -Wextra -Werror en cada invocación. Se generaron 18 objetos, con cero advertencias y cero errores. Se usaron las rutas de inclusión y las opciones de la configuración debug de MCUXpresso. La verificación cubre la fase de compilación del código del proyecto.
+
+[Salida de ARM GCC para los 18 archivos](traza_compilacion_entrega.txt).

@@ -1,0 +1,23 @@
+arm-none-eabi-gcc.exe (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119
+Opciones aplicadas a cada archivo: -Wall -Wextra -Werror
+Alcance: compilación a objetos de los archivos C del proyecto.
+[01/18] frdmmcxa156/frdmmcxa156/board.c | código de salida 0
+[02/18] frdmmcxa156/board/clock_config.c | código de salida 0
+[03/18] frdmmcxa156/board/pin_mux.c | código de salida 0
+[04/18] frdmmcxa156/board/keypad.c | código de salida 0
+[05/18] frdmmcxa156/board/non_blocking_uart_rx.c | código de salida 0
+[06/18] frdmmcxa156/board/non_blocking_uart_tx.c | código de salida 0
+[07/18] frdmmcxa156/board/adc_threshold.c | código de salida 0
+[08/18] frdmmcxa156/board/distance_dac.c | código de salida 0
+[09/18] frdmmcxa156/board/hcsr04.c | código de salida 0
+[10/18] frdmmcxa156/board/p3t1755.c | código de salida 0
+[11/18] frdmmcxa156/board/stepper.c | código de salida 0
+[12/18] frdmmcxa156/board/manual_angle.c | código de salida 0
+[13/18] frdmmcxa156/board/calibration_store.c | código de salida 0
+[14/18] frdmmcxa156/led_blinky/hardware_init.c | código de salida 0
+[15/18] led_blinky.c | código de salida 0
+[16/18] sonarstep_protocol.c | código de salida 0
+[17/18] frdmmcxa156/board/peripherals.c | código de salida 0
+[18/18] frdmmcxa156/board/lcd.c | código de salida 0
+Archivos C: 18. Objetos generados: 18.
+Salidas con diagnósticos: 0. Fallos: 0.

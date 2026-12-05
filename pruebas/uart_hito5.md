@@ -86,6 +86,8 @@ STATUS,FALLA,0.0,17,31.1
 D,366099,0.0,---,31.2
 ```
 
+En una prueba física posterior hubo diez lecturas consecutivas sin eco entre 6380 y 7280 ms. El LCD mostró **FALLA** y el equipo observó que el LED de estado parpadeaba en rojo. El sensor volvió a obtener distancias válidas y el comando `STATUS` respondió `OK` y `STATUS,FALLA,0.0,200,30.3`.
+
 **Resultado: PA-4 aprobada en la repetición en placa.**
 
 ## PA-7. Paro y recuperación

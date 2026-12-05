@@ -12,7 +12,7 @@ enum
     IN1_PIN = 16U, /* J1-7 */
     IN2_PIN = 15U, /* J1-9 */
     IN3_PIN = 14U, /* J1-11 */
-    IN4_PIN = 13U, /* J1-13 */
+    IN4_PIN = 18U, /* J5-1 */
     IN1 = 1U << IN1_PIN,
     IN2 = 1U << IN2_PIN,
     IN3 = 1U << IN3_PIN,

@@ -126,13 +126,13 @@
                   </pin>
                   <pin peripheral="LPI2C3" signal="SDA" pin_num="51" pin_signal="P3_28/TRIG_IN11/LPI2C3_SDA/LPUART4_RXD/CT_INP12/CT3_MAT2/FLEXIO0_D28">
                      <pin_features>
-                        <pin_feature name="open_drain" value="disable"/>
+                        <pin_feature name="open_drain" value="enable"/>
                         <pin_feature name="input_buffer" value="enable"/>
                      </pin_features>
                   </pin>
                   <pin peripheral="LPI2C3" signal="SCL" pin_num="52" pin_signal="P3_27/TRIG_OUT7/LPI2C3_SCL/LPUART4_TXD/CT_INP13/CT3_MAT1/FLEXIO0_D27">
                      <pin_features>
-                        <pin_feature name="open_drain" value="disable"/>
+                        <pin_feature name="open_drain" value="enable"/>
                         <pin_feature name="input_buffer" value="enable"/>
                      </pin_features>
                   </pin>

@@ -9,7 +9,7 @@
 
 **Lenguaje:** C99 o C11
 
-**Estado de implementación:** el firmware parte del ejemplo `led_blinky` de NXP. El mapa recoge los pines del firmware y señala los datos del montaje que quedan por confirmar. Los criterios de cierre y las métricas quedan pendientes de validación en la placa.
+**Estado de implementación.** Firmware integrado con MANUAL, BARRIDO, ALARMA y FALLA. Las pruebas en placa, simulaciones y métricas se registran en [`pruebas/`](pruebas).
 
 ## Objetivo
 
@@ -25,21 +25,21 @@ Desconectar la alimentación antes de cambiar el cableado. Compartir GND entre l
 | Temperatura SDA / SCL | P0_16 / P0_17 | P3T1755 U5 integrado, bus accesible en J2-18 / J2-20 | LPI2C0 | Bus I2C bidireccional, dirección de 7 bits 0x48 |
 | Paro de emergencia | P1_7 | SW2 integrado | GPIO1, IRQ por flanco | Entrada activa en bajo |
 | Botón de programación ISP | P0_6 | SW3 integrado | ISPMODE_N | Entrada activa en bajo, reservada para programación |
-| Estado del sistema | P3_12 rojo / P3_13 verde / P3_0 azul | LED RGB D12 integrado | GPIO3 | Salidas activas en bajo. El firmware de FALLA usa el rojo. P3_13 está compartido con IN4 |
+| Estado del sistema | P3_12 rojo / P3_13 verde / P3_0 azul | LED RGB D12 integrado | GPIO3 | Salidas activas en bajo. Verde normal, amarillo de advertencia y rojo de alarma o falla. P3_13 se reserva para el LED |
 | Teclado R1 / R2 / R3 / R4 | P2_7 / P2_20 / P3_11 / P3_10 | J3-1 / J3-3 / J3-5 / J3-7 | GPIO | Salidas de escaneo |
 | Teclado C1 / C2 / C3 / C4 | P3_9 / P3_8 / P3_7 / P3_6 | J3-9 / J3-11 / J3-13 / J3-15 | GPIO | Entradas con pull-up |
-| LCD SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Datos bidireccionales / reloj maestro. El driver prueba 0x27 y 0x3F |
+| LCD SDA / SCL | P3_28 / P3_27 | J5-6 / J5-5 | LPI2C3 | Bus I2C bidireccional, dirección de 7 bits 0x27 confirmada en placa. SDA y SCL configurados en drenador abierto |
 | LCD VCC / GND | No aplica | J5-7 (SYS_5V0) / J5-8 (GND) | Alimentación | Salida de 5 V y tierra común, junto a J5-5 (SCL) y J5-6 (SDA) |
 | HC-SR04 TRIG | P3_17 | J1-5 | GPIO3 | Salida de disparo |
 | HC-SR04 ECHO | P1_6 | J1-3 | CTIMER1 CAP0, CT_INP6 | Entrada por divisor resistivo o convertidor de nivel, resolución de 1 µs, timeout de 30 ms |
-| Motor IN1 / IN2 / IN3 / IN4 | P3_16 / P3_15 / P3_14 / P3_13 | J1-7 / J1-9 / J1-11 / J1-13 | GPIO3, tick CTIMER0 | Salidas hacia ULN2003, en bajo al arrancar |
+| Motor IN1 / IN2 / IN3 / IN4 | P3_16 / P3_15 / P3_14 / P3_18 | J1-7 / J1-9 / J1-11 / J5-1 | GPIO3, tick CTIMER0 | Salidas hacia ULN2003, en bajo al arrancar |
 | Cursor del potenciómetro de 10 kΩ | P1_10 | J4-2 (A0) | ADC1_A8 | Entrada analógica, extremos a 3.3 V y GND |
 | Salida analógica y tono | P2_2 | J2-9 | DAC0_OUT | Salida hacia instrumento o entrada de audio del amplificador |
 
 - El P3T1755 comparte LPI2C0 con J2-18 y J2-20. El firmware usa la dirección de 7 bits 0x48. El valor 0x90 del manual corresponde al byte de dirección con el bit de escritura en cero. El LCD externo ocupa LPI2C3. Ese bus también está disponible en J7 (Pmod), si se instala el conector. [Manual UM12121, diagrama LPI2C](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=18) · [Ficha P3T1755, tabla 4](https://www.nxp.com/docs/en/data-sheet/P3T1755.pdf#page=8)
 - **Cableado del teclado**. Usar la hilera impar de J3. Desde J3-1, el orden es R1, R2, R3, R4, C1, C2, C3 y C4. Confirmar el orden del conector del teclado con su ficha o con un multímetro en continuidad. [Manual UM12121, figuras 16 y 17](https://www.nxp.com/docs/en/user-manual/UM12121.pdf#page=25)
 - **HC-SR04 y motor**. Mantener la tierra común y adaptar ECHO a 3.3 V antes de llegar a J1-3 si el módulo entrega 5 V. Alimentar el motor mediante el ULN2003 con 5 V, preferiblemente de una fuente externa. Si se usa el 5 V de la placa para el motor, registrar la corriente medida.
-- **LCD HD44780 de 16×2 con adaptador I2C**. El bus funciona a 100 kHz con reloj FRO12M de 12 MHz. El expansor maneja RS, E, D4–D7 en modo de 4 bits y mantiene RW en 0. El profesor aceptó este montaje para GPIO-02. Confirmar en placa qué dirección responde. Si el adaptador usa pull-ups a 5 V, intercalar un convertidor bidireccional entre el lado de 3.3 V del MCU y el lado de 5 V del adaptador.
+- **LCD HD44780 de 16×2 con adaptador I2C**. El bus arranca a 100 kHz con reloj FRO12M de 12 MHz y puede reintentar la inicialización a 50 kHz. El expansor maneja RS, E, D4–D7 en modo de 4 bits y mantiene RW en 0. El profesor aceptó este montaje para GPIO-02. La dirección de 7 bits del módulo instalado se verificó en el arranque. [Traza de detección](pruebas/traza_direccion_lcd.txt). Si el adaptador usa pull-ups a 5 V, intercalar un convertidor bidireccional entre el lado de 3.3 V del MCU y el lado de 5 V del adaptador.
 
 ## 2. Importación, compilación y carga
 
@@ -161,7 +161,7 @@ Al encender, mostrar `SonarStep` durante 1 s, tomar la posición actual como 0°
 | ALARMA  | `C` o `MODE ALARM`                                         | Mantener el motor fijo. Cuando la distancia baja del umbral, sonar por DAC y encender el LED rojo. Al despejarse, apagar el tono y retomar el voltaje de distancia. |
 | FALLA   | SW2 desde cualquier modo o 5 lecturas consecutivas sin eco | Apagar el motor y hacer parpadear el LED rojo. Recuperar con `*` o `RESET`.                                                                                         |
 
-El teclado usa `0`–`9` para introducir datos y `*` para borrar la entrada fuera de FALLA. En los tres modos, el LCD muestra ángulo, distancia y temperatura. El LED D12 indica normal en verde, advertencia en amarillo y alarma o falla en rojo.
+El teclado usa `0`–`9` para introducir datos y `*` para borrar la entrada fuera de FALLA. En los tres modos, el LCD muestra ángulo, distancia y temperatura. El LED D12 indica normal en verde, advertencia en amarillo ante una lectura sin eco o respaldo de temperatura, alarma en rojo fijo y falla en rojo intermitente.
 
 La distancia compensada se calcula con `d_cm = t_us × (331.3 + 0.606 × T_c) / 20000`, donde `t_us` es el ancho del ECHO y `T_c` la temperatura en °C. Si falla la lectura I2C, usar 20 °C y avisar por UART. Si no hay eco, mostrar `D:---.-cm` en el LCD.
 
@@ -191,7 +191,7 @@ D,152540,95.0,---,25.5
 
 ## 6. Pruebas de aceptación y métricas
 
-[Prueba en placa de los comandos UART](pruebas/uart_hito5.md).
+[Informe de resultados de dos páginas](informe_sonarstep.pdf) · [Evidencias PA-1 a PA-7](pruebas/uart_hito5.md) · [Resultados de las métricas y enlaces a los CSV](pruebas/metricas_hito5.md) · [Comprobación I²C y LCD](pruebas/i2c_lcd_entrega.md) · [Prueba en placa del teclado y las bobinas](pruebas/gpio_placa_entrega.md) · [Lecturas físicas de M4](pruebas/m4_retornos_fisicos.csv) · [Compilación con -Wall -Wextra](pruebas/traza_compilacion_entrega.txt).
 
 | ID   | Prueba en la placa                                          | Resultado esperado                                             |
 | ---- | ----------------------------------------------------------- | -------------------------------------------------------------- |
@@ -207,14 +207,14 @@ Para las mediciones de distancia, usar un objeto plano de al menos 20 × 20 cm, 
 
 | ID  | Procedimiento                                                               | Meta            | Mínimo  | Resultado |
 | --- | --------------------------------------------------------------------------- | --------------- | ------- | --------- |
-| M1  | 5 lecturas a 10, 50, 100 y 200 cm. Error promedio respecto a cinta métrica. | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
-| M2  | 20 lecturas a 50 cm. Restar la menor a la mayor.                            | ≤ 1 cm          | ≤ 3 cm  | Pendiente |
-| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | 10,0 Hz medidos con 100 ms. Con 65 ms se esperan 15,38 Hz, pendientes de verificar en placa. [Registro de M3](pruebas/metricas_hito5.md#m3-tasa-de-medición-en-manual) |
-| M4  | 10 idas y vueltas entre 0° y 180°. Medir desviación al regresar a 0°.       | ≤ 1°            | ≤ 3°    | Pendiente |
-| M5  | Cronometrar el barrido de 37 puntos, de 0° a 180°.                          | ≤ 10 s          | ≤ 20 s  | Pendiente |
-| M6  | Enviar 50 comandos, 35 válidos y 15 inválidos, y verificar las respuestas.  | 100 % correctas | ≥ 95 %  | Pendiente |
+| M1  | 5 lecturas a 10, 50, 100 y 200 cm. Error promedio respecto a cinta métrica. | ≤ 1 cm          | ≤ 3 cm  | 0,08 cm en 20 lecturas estables. Meta alcanzada |
+| M2  | 20 lecturas a 50 cm. Restar la menor a la mayor.                            | ≤ 1 cm          | ≤ 3 cm  | 0,0 cm de rango en 20 lecturas. Meta alcanzada |
+| M3  | Contar líneas `D` por segundo en MANUAL.                                    | ≥ 15 Hz         | ≥ 10 Hz | 15,38 Hz en placa con 65 ms. Meta alcanzada. [CSV](pruebas/m3_manual_65ms_placa.csv) |
+| M4  | 10 idas y vueltas entre 0° y 180°. Medir desviación al regresar a 0°.       | ≤ 1°            | ≤ 3°    | Desviación máxima de 1° en diez retornos con transportador de 1°. Meta alcanzada. [CSV](pruebas/m4_retornos_fisicos.csv) |
+| M5  | Cronometrar el barrido de 37 puntos, de 0° a 180°.                          | ≤ 10 s          | ≤ 20 s  | 9,266 s con el perfil trapezoidal. Meta alcanzada |
+| M6  | Enviar 50 comandos, 35 válidos y 15 inválidos, y verificar las respuestas.  | 100 % correctas | ≥ 95 %  | 50 de 50 respuestas correctas. Meta alcanzada |
 
-Guardar los datos crudos en CSV y añadir al README las trazas y el video de demostración cuando estén disponibles. Preparar el informe de hasta 2 páginas con los resultados y la demo en vivo de 10 minutos.
+Los datos crudos y sus trazas están en la carpeta pruebas. La entrega incluye una demostración en vivo de 10 minutos.
 
 ### Calibración persistente del motor
 
